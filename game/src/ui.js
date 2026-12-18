@@ -4,7 +4,8 @@
 import { CARDS, ELEMENTS, cardById } from './cards.js';
 import { COMBO_LIST } from './combo.js';
 import { DIFFICULTIES, CAMPAIGN } from './ai.js';
-import { cardHtml, cardBackHtml, lighthouseSceneSvg, portraitSvg, compassSvg, elementBadgeSvg } from './render.js';
+import { cardHtml, cardBackHtml, lighthouseSceneSvg, battleSceneSvg, figureSvg, portraitSvg, elementBadgeSvg } from './render.js';
+import { BEACON_MAX, BEACON_DAMAGE, WEATHER_PHASES, weatherForTurn } from './combat.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -47,6 +48,7 @@ export function titleScreenHtml(state) {
       <div class="game-subtitle">— THE LAST BEACON —</div>
       <p class="title-lore">You are the <b>Beacon Keeper</b> — chain Tide, Ember and Gale
       into combos, counter the enemy intent, keep the light burning.</p>
+      <div class="feature-strip"><span>🃏 24 CARDS</span><span>✦ 6 COMBOS</span><span>⚔ 3 FOES</span><span>🔆 BEACON BLAST</span><span>⛈ 3 WEATHERS</span><span>👁 HAND REVEALED</span></div>
       <div class="title-cards">${showcase.map((c) => cardHtml(c, { cls: 'card-showcase' })).join('')}</div>
       <div class="diff-row">${diffButtons}</div>
       <button class="btn btn-hero" data-action="start">⚔ START BATTLE</button>
@@ -74,7 +76,10 @@ export function rulesScreenHtml() {
         Energy starts at <b>3</b>, grows by 1 each turn to <b>6</b>, and refills. Draw 1 card per turn.
         Reduce the enemy to <b>0 HP</b> before your light goes out.</p>
         <p>Play cards by <b>clicking</b>, <b>dragging</b> them to the table, or pressing <b>1–8</b>.
-        <b>Space</b> ends your turn. Shield absorbs damage until shattered.</p></div>
+        <b>Space</b> ends your turn. Shield absorbs damage until shattered.</p>
+        <p><b>Beacon Charge</b> +1 per card, +2 per combo — at <b>6/6</b> fire <b>BEACON BLAST</b>
+        (key <b>B</b>) for <b>7 piercing damage</b>. <b>Weather</b> shifts every 3 turns:
+        Calm Seas heals you 2, Rising Storm weakens the enemy, Tempest lightning hits both for 2.</p></div>
       <div class="rule-box"><h3>READ THE INTENT</h3>
         <p>The enemy telegraphs its next turn: <b>ATTACK ≈n</b>, <b>GUARD</b>, <b>CHARGE</b>,
         <b>RECOVER</b> or <b>COMBO</b> — and the beacon light reveals its
@@ -133,9 +138,25 @@ export function battleScreenHtml(state) {
     const c = cardById(p.cardId);
     return `<span class="chain-chip ${p.comboUsed ? 'chain-used' : ''}" style="--el:${ELEMENTS[c.el].color}">${elementBadgeSvg(c.el, 18)} ${esc(c.name)}</span>`;
   }).join('<span class="chain-plus">+</span>');
-  const logHtml = log.slice(-7).map((line) => `<div class="log-line">${esc(line)}</div>`).join('');
+  const logHtml = log.slice(-4).map((line) => `<div class="log-line">${esc(line)}</div>`).join('');
   const intentCls = `intent-${intent.kind.toLowerCase()}`;
-  return `<div class="screen battle-screen">
+  const weather = WEATHER_PHASES[state.weather ?? weatherForTurn(turn)];
+  const shiftsAt = turn + (3 - ((turn - 1) % 3));
+  const charge = Math.min(BEACON_MAX, state.charge || 0);
+  const chargePips = Array.from({ length: BEACON_MAX }, (_, i) =>
+    `<span class="charge-pip ${i < charge ? 'charge-on' : ''}"></span>`).join('');
+  const ladder = CAMPAIGN.map((foe, i) => {
+    const st = i === state.campaignIndex ? 'current' : i < state.campaignWins ? 'beaten' : 'locked';
+    const tag = st === 'current' ? '▶ CURRENT' : st === 'beaten' ? '✓ BEATEN' : '🔒 LOCKED';
+    return `<div class="ladder-step ladder-${st}">${portraitSvg(foe.kind, 30)}<div><b>${i + 1}. ${esc(foe.name)}</b><small>${tag}</small></div></div>`;
+  }).join('<span class="ladder-arrow">➜</span>');
+  const logChips = [
+    ['TURN', turn], ['CHAIN', `×${stats.chain}`], ['DAMAGE', stats.damageDealt],
+    ['COMBOS', stats.combos], ['CARDS', stats.cardsPlayed], ['BEST HIT', stats.highestHit],
+    ['YOUR SHIELD', player.shield], ['FOE SHIELD', enemy.shield],
+    ['CHARGE', `${charge}/${BEACON_MAX}`], ['BLASTS', stats.blasts || 0],
+  ].map(([k, v]) => `<span class="log-chip"><small>${k}</small><b>${v}</b></span>`).join('');
+  return `<div class="screen battle-screen">${battleSceneSvg(state.weather ?? weatherForTurn(turn))}
     <div class="battle-top">
       ${duelistPlateHtml(enemy, state.enemyKind)}
       <div class="intent ${intentCls}" title="${esc(intent.detail)}">
@@ -149,17 +170,37 @@ export function battleScreenHtml(state) {
       </div>
     </div>
     <div class="battle-table">
-      <div class="table-compass">${compassSvg(252)}</div>
-      <div class="combo-guide"><div class="log-title">ELEMENT COMBOS</div>
+      <div class="combo-guide"><div class="log-title">ELEMENT COMBOS · 6</div>
         ${COMBO_LIST.map((c) => `<div class="guide-row"><b style="color:${c.color}">${c.name}</b><span>${c.bonus}</span></div>`).join('')}
+        <div class="guide-foot">🔆 <b>BEACON BLAST</b> · ${BEACON_DAMAGE} pierce<br>⛈ <b>WEATHER</b> shifts every 3 turns<br>👁 Hand + intent revealed</div>
       </div>
       <div class="table-center">
-        <div class="turn-banner">${phase === 'player' ? `YOUR TURN ${turn}` : phase === 'enemy' ? 'ENEMY TURN…' : ''}</div>
-        <div class="chain-row">${chain || '<span class="chain-hint">Play 2 elements in one turn to fire a COMBO</span>'}</div>
-        <div class="combo-stats">Combos this battle <b>${stats.combos}</b> · Chain <b>×${stats.chain}</b> · Damage dealt <b>${stats.damageDealt}</b></div>
-        <div class="played-row">${state.lastPlayed.map((id) => cardHtml(cardById(id), { cls: 'card-played' })).join('')}</div>
+        <div class="arena-head">
+          <div class="turn-banner">${phase === 'player' ? `YOUR TURN ${turn}` : phase === 'enemy' ? 'ENEMY TURN…' : ''}</div>
+          <div class="weather-chip" style="--wx:${weather.color}" title="Weather shifts every 3 turns">${weather.icon} ${weather.name} · ${weather.effect} · shifts turn ${shiftsAt}</div>
+        </div>
+        <div class="ladder" title="Campaign ladder">${ladder}</div>
+        <div class="arena">
+          <figure class="arena-figure figure-keeper">${figureSvg('keeper')}<figcaption>BEACON KEEPER · HP ${player.hp}/${player.maxHp}</figcaption></figure>
+          <div class="arena-mid">
+            <div class="chain-row">${chain || '<span class="chain-hint">Play 2 elements in one turn to fire a COMBO</span>'}</div>
+            <div class="combo-stats">Combos <b>${stats.combos}</b> · Chain <b>×${stats.chain}</b> · Damage <b>${stats.damageDealt}</b></div>
+            <div class="played-row">${state.lastPlayed.map((id) => cardHtml(cardById(id), { cls: 'card-played' })).join('')}</div>
+            <div class="charge-box ${charge >= BEACON_MAX ? 'charge-ready' : ''}">
+              <div class="charge-label"><span>🔆 BEACON CHARGE <b>${charge}/${BEACON_MAX}</b></span><small>+1/card · +2/combo</small></div>
+              <div class="charge-meter"><div class="charge-fill" style="width:${Math.round((charge / BEACON_MAX) * 100)}%"></div></div>
+              <div class="charge-row"><span class="charge-pips">${chargePips}</span>
+              <button class="btn btn-blast" data-action="beacon-blast" ${charge < BEACON_MAX || phase !== 'player' ? 'disabled' : ''}>🔆 BEACON BLAST · ${BEACON_DAMAGE} PIERCE</button></div>
+            </div>
+          </div>
+          <figure class="arena-figure figure-enemy">${figureSvg(state.enemyKind)}<figcaption>${esc(enemy.name).toUpperCase()} · HP ${enemy.hp}/${enemy.maxHp}</figcaption></figure>
+        </div>
       </div>
-      <div class="battle-log"><div class="log-title">BATTLE LOG</div>${logHtml}</div>
+      <div class="battle-log"><div class="log-title">BATTLE LOG</div>${logHtml}
+        <div class="log-intent">⚠ INTENT <b>${esc(intent.label)}</b> · ${esc(intent.stance)}<br><small>${esc(intent.detail)}</small></div>
+        <div class="log-chips">${logChips}</div>
+        <div class="log-weather" style="--wx:${weather.color}">${weather.icon} ${weather.name} · shifts turn ${shiftsAt}</div>
+      </div>
     </div>
     <div class="battle-bottom">
       <div class="player-side">
@@ -191,6 +232,7 @@ export function resultScreenHtml(state, won) {
     ['Combos fired', s.combos],
     ['Best chain', `×${s.bestChain}`],
     ['Highest single hit', s.highestHit],
+    ['Beacon Blasts fired', s.blasts || 0],
     ['Turns', state.turn],
     ['Lifetime record', `${state.stats.wins}W – ${state.stats.losses}L`],
   ].map(([k, v]) => `<div class="result-row"><span>${k}</span><b>${v}</b></div>`).join('');

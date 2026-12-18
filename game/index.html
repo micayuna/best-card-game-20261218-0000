@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BRINEBOUND — The Last Beacon · 24-Card Tactical Battle, 6 Element Combos, 3 Campaign Foes</title>
+<title>BRINEBOUND — The Last Beacon · 24 Cards, 6 Combos, Beacon Blast, 3 Weather Phases, Revealed Enemy Hand</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #020a14;
@@ -151,10 +151,12 @@
   .gallery-row { display: flex; gap: 10px; justify-content: center; }
 
   /* ---------- battle ---------- */
-  .battle-screen { background:
-      radial-gradient(760px 380px at 50% 46%, rgba(25,227,255,.13), transparent 70%),
-      repeating-linear-gradient(93deg, rgba(201,151,63,.05) 0 3px, transparent 3px 90px),
-      linear-gradient(180deg, #082740 0%, #0a3050 42%, #062035 100%); }
+  .battle-screen { background: #0b5a78; }
+  .battle-bg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+  .battle-top, .battle-table, .battle-bottom { position: relative; z-index: 2; }
+  .battle-screen .plate { background: rgba(4,18,31,.72); border: 1.5px solid rgba(201,151,63,.65);
+    border-radius: 16px; padding: 7px 14px 9px 8px; backdrop-filter: blur(2px); }
+  .battle-screen .combo-guide, .battle-screen .battle-log { background: rgba(4,18,31,.86); }
   .battle-top { display: flex; align-items: flex-start; gap: 18px; padding: 12px 20px 4px; }
   .plate { display: flex; gap: 12px; align-items: center; min-width: 430px; }
   .portrait { width: 84px; height: 84px; border-radius: 50%; overflow: hidden; flex: 0 0 auto;
@@ -196,7 +198,7 @@
   .card-enemy .card-badge svg { width: 15px; height: 15px; }
   .card-enemy .card-el { font-size: 8px; margin-top: 2px; }
   .card-enemy .card-text { display: none; }
-  .pile-label { font-size: 11px; font-weight: 900; letter-spacing: .08em; color: #9fd4ef; margin-top: 4px; }
+  .pile-label { display: inline-block; font-size: 11px; font-weight: 900; letter-spacing: .08em; color: #c9f2ff; margin-top: 4px; background: rgba(4,18,31,.82); border-radius: 14px; padding: 3px 12px; }
   .battle-table { flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 20px; position: relative; }
   .table-compass { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
     opacity: .5; pointer-events: none; animation: compass-spin 90s linear infinite; }
@@ -213,7 +215,7 @@
   .chain-plus { font-size: 19px; font-weight: 900; color: #ffd95c; }
   .chain-hint { font-size: 13.5px; font-weight: 800; color: #bfe6ff; background: rgba(4,18,31,.65);
     border: 1.5px dashed #c9973f; border-radius: 20px; padding: 4px 16px; }
-  .combo-stats { font-size: 13.5px; font-weight: 700; color: #d6efff; margin-top: 6px; text-shadow: 0 1px 3px #000; }
+  .combo-stats { display: inline-block; font-size: 13.5px; font-weight: 800; color: #eaf6ff; margin-top: 6px; background: rgba(4,18,31,.78); border: 1.5px solid rgba(201,151,63,.7); border-radius: 18px; padding: 3px 16px; }
   .combo-stats b { color: #ffd95c; font-size: 15px; }
   .played-row { display: flex; justify-content: center; gap: 14px; margin-top: 6px; min-height: 112px; }
   .battle-log { flex: 0 0 308px; align-self: stretch; margin: 6px 0; border-radius: 12px;
@@ -319,6 +321,158 @@
     70% { translate: -4px; } 88% { translate: 3px; } }
   .hit-flash { animation: hit-flash .55s ease; }
   @keyframes hit-flash { 0% { filter: brightness(2.4) saturate(.4); } 100% { filter: none; } }
+
+  /* ---------- v3: arena, figures, charge, weather, ladder ---------- */
+  .feature-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 7px; max-width: 680px; }
+  .feature-strip span { font-size: 11.5px; font-weight: 900; letter-spacing: .05em; color: #ffe9b0;
+    background: rgba(10,37,64,.9); border: 1.5px solid #c9973f; border-radius: 18px; padding: 3.5px 11px; }
+  .title-cards { margin-top: 14px; }
+  .battle-top { padding-top: 8px; }
+  .battle-screen .portrait { width: 72px; height: 72px; }
+  .enemy-hand { min-height: 98px; padding-top: 5px; }
+  .card-enemy { width: 70px; height: 98px; }
+  .battle-table { align-items: stretch; }
+  .combo-guide { flex-basis: 226px; }
+  .guide-foot { margin-top: 7px; padding-top: 7px; border-top: 1.5px solid rgba(201,151,63,.5);
+    font-size: 11.5px; line-height: 1.5; color: #ffe9b0; }
+  .table-center { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+  .arena-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .turn-banner { font-size: 17px; padding: 3px 22px; }
+  .weather-chip { font-size: 12.5px; font-weight: 900; color: #fff; background: rgba(4,18,31,.88);
+    border: 2px solid var(--wx); border-radius: 20px; padding: 4px 14px;
+    box-shadow: 0 0 16px color-mix(in srgb, var(--wx) 55%, transparent); }
+  .ladder { display: flex; align-items: center; gap: 7px; margin-top: 7px; }
+  .ladder-step { display: flex; align-items: center; gap: 7px; background: rgba(4,18,31,.86);
+    border: 2px solid #5c86a8; border-radius: 12px; padding: 3px 11px 3px 5px; text-align: left; }
+  .ladder-step div { display: flex; flex-direction: column; line-height: 1.12; }
+  .ladder-step b { font-size: 12.5px; color: #fff; white-space: nowrap; }
+  .ladder-step small { font-size: 10px; font-weight: 900; letter-spacing: .08em; color: #9fd4ef; }
+  .ladder-current { border-color: #ffb01f; box-shadow: 0 0 18px rgba(255,176,31,.65); }
+  .ladder-current small { color: #ffb01f; }
+  .ladder-beaten { border-color: #2dff8f; }
+  .ladder-beaten small { color: #2dff8f; }
+  .ladder-locked { opacity: .62; }
+  .ladder-arrow { color: #ffd95c; font-size: 15px; font-weight: 900; text-shadow: 0 2px 3px #000; }
+  .arena { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 2px; min-height: 0; }
+  .arena-figure { flex: 0 0 172px; text-align: center; margin: 0; filter: drop-shadow(0 10px 14px rgba(0,0,0,.6)); }
+  .figure-svg { height: 218px; width: auto; max-width: 100%; display: block; margin: 0 auto; }
+  .arena-figure figcaption { display: inline-block; margin-top: 1px; font-size: 11px; font-weight: 900;
+    letter-spacing: .05em; color: #fff; background: rgba(4,18,31,.9); border: 1.5px solid #c9973f;
+    border-radius: 16px; padding: 2.5px 11px; white-space: nowrap; }
+  .figure-enemy figcaption { border-color: #ff6a1f; }
+  .arena-mid { flex: 1; min-width: 300px; max-width: 356px; display: flex; flex-direction: column;
+    align-items: center; align-self: stretch; justify-content: flex-end; padding-bottom: 2px; }
+  .arena-mid .chain-row { margin-top: 2px; min-height: 28px; }
+  .arena-mid .combo-stats { margin-top: 3px; font-size: 12.5px; padding: 2px 13px; }
+  .arena-mid .played-row { min-height: 104px; margin-top: 4px; gap: 10px; align-items: flex-end; }
+  .arena-mid .card-played { width: 74px; height: 104px; padding: 5px 6px; }
+  .arena-mid .card-played .card-name { font-size: 9px; min-height: 18px; }
+  .arena-mid .card-played .card-text { font-size: 8.5px; }
+  .arena-mid .card-played .card-el { font-size: 8px; }
+  .charge-box { width: 100%; margin-top: 5px; background: rgba(42,26,4,.9); border: 2px solid #c9973f;
+    border-radius: 13px; padding: 5px 12px 7px; }
+  .charge-ready { border-color: #ffe08a; box-shadow: 0 0 26px rgba(255,176,31,.8); animation: intent-pulse 1.2s ease-in-out infinite; }
+  .charge-label { font-size: 13px; font-weight: 900; letter-spacing: .06em; color: #ffd95c; text-align: left; }
+  .charge-label b { color: #fff; font-size: 15px; }
+  .charge-label small { float: right; color: #ffe9b0; font-size: 10.5px; letter-spacing: 0; margin-top: 2px; }
+  .charge-meter { height: 11px; border-radius: 7px; background: #2a1c08; border: 1.5px solid #c9973f; overflow: hidden; margin: 3px 0 5px; }
+  .charge-fill { height: 100%; background: linear-gradient(90deg, #f06414, #ffb01f, #ffe98a); transition: width .35s ease; }
+  .charge-row { display: flex; align-items: center; gap: 10px; }
+  .charge-pips { display: flex; gap: 4px; }
+  .charge-pip { width: 15px; height: 15px; transform: rotate(45deg); border-radius: 4px; border: 2px solid #c9973f; background: #3a2c10; }
+  .charge-on { background: radial-gradient(circle at 40% 35%, #fff6c9, #ffb01f 65%, #d97a06); box-shadow: 0 0 10px rgba(255,176,31,.9); }
+  .btn-blast { flex: 1; font-size: 14.5px; padding: 7px 10px; background: linear-gradient(180deg, #ffb01f, #f06414);
+    color: #2b1402; border-color: #ffe08a; }
+  .battle-log { flex-basis: 292px; display: flex; flex-direction: column; }
+  .log-line { font-size: 12px; }
+  .log-chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: auto; padding-top: 8px; }
+  .log-chip { display: flex; flex-direction: column; align-items: center; background: rgba(10,37,64,.9);
+    border: 1.5px solid rgba(201,151,63,.7); border-radius: 9px; padding: 3px 1px; }
+  .log-chip small { font-size: 8px; font-weight: 900; letter-spacing: .04em; color: #9fd4ef; text-align: center; }
+  .log-chip b { font-size: 14px; color: #ffd95c; line-height: 1.1; }
+  .log-weather { margin-top: 7px; text-align: center; font-size: 12px; font-weight: 900; color: #fff;
+    border: 2px solid var(--wx); border-radius: 18px; padding: 4px 8px; background: rgba(4,18,31,.85); }
+  .result-row { padding: 3.2px 0; }
+
+  /* v3 fit pass: everything inside 1280x720, no cut-off rows */
+  .game-title { font-size: 53px; }
+  .game-subtitle { font-size: 19px; }
+  .title-lore { font-size: 13px; }
+  .feature-strip { margin-top: 5px; flex-wrap: nowrap; }
+  .feature-strip span { font-size: 10.5px; padding: 3px 8px; white-space: nowrap; }
+  .title-cards { margin: 12px 0 0; }
+  .title-cards .card-showcase { width: 100px; height: 143px; }
+  .diff { padding: 5px 16px; }
+  .btn-hero { padding: 11px 32px; }
+  .campaign-box { padding: 5px 14px 6px; }
+  .campaign-step { padding: 1.5px 0; }
+  .title-panel { gap: 2px; padding-top: 7px; }
+  .battle-screen .portrait { width: 64px; height: 64px; }
+  .plate-name { font-size: 18px; }
+  .enemy-hand { min-height: 92px; }
+  .card-enemy { width: 66px; height: 92px; }
+  .figure-svg { height: 196px; }
+  .arena-figure { flex-basis: 160px; }
+  .ladder { margin-top: 5px; }
+  .ladder-step { padding: 2px 9px 2px 4px; }
+  .arena-mid .played-row { min-height: 96px; }
+  .arena-mid .card-played { width: 70px; height: 96px; }
+  .arena-mid .card-played .card-name { padding: 0 8px 1px 11px; font-size: 8.5px; }
+  .charge-label { display: flex; justify-content: space-between; align-items: baseline; }
+  .charge-label small { float: none; }
+  .guide-row { padding: 2.6px 0; }
+  .log-line { font-size: 12.5px; line-height: 1.45; }
+  .log-intent { margin-top: 8px; background: rgba(42,8,8,.85); border: 1.5px solid #ff4d3d; border-radius: 10px;
+    padding: 6px 10px; font-size: 12.5px; color: #ffe9d6; }
+  .log-intent b { color: #fff; }
+  .log-intent small { color: #ffd9c9; font-size: 11px; }
+  .log-chips { margin-top: 7px; padding-top: 0; }
+  .log-chip { padding: 4px 1px; }
+  .battle-bottom { padding-bottom: 10px; }
+  .hand { min-height: 180px; }
+  .back-pile { width: 54px; height: 76px; }
+  .card-pile { width: 54px; height: 76px; }
+  .pile-row { margin-top: 6px; }
+  .energy { margin-top: 5px; }
+
+  /* v3 fit pass 2 */
+  .intent-main { font-size: 27px; }
+  .intent { padding: 6px 14px 7px; }
+  .enemy-hand { min-height: 88px; }
+  .card-enemy { height: 88px; }
+  .figure-svg { height: 188px; }
+  .arena-mid .chain-row { min-height: 25px; margin-top: 0; }
+  .chain-chip { font-size: 12px; padding: 2px 10px 2px 5px; }
+  .arena-mid .combo-stats { font-size: 12px; }
+  .arena-mid .played-row { min-height: 88px; margin-top: 3px; }
+  .arena-mid .card-played { width: 66px; height: 88px; }
+  .arena-mid .card-played .card-text { display: none; }
+  .charge-box { padding: 4px 11px 6px; margin-top: 4px; }
+  .btn-blast { padding: 5px 9px; font-size: 13.5px; }
+  .guide-row { font-size: 11px; padding: 2.2px 0; }
+  .guide-foot { font-size: 11px; line-height: 1.42; margin-top: 5px; padding-top: 5px; }
+  .battle-log { padding: 8px 12px; }
+  .log-line { font-size: 12px; line-height: 1.38; }
+  .log-intent { margin-top: 6px; padding: 5px 9px; font-size: 12px; }
+  .log-chip b { font-size: 13px; }
+  .log-weather { margin-top: 6px; padding: 3px 8px; font-size: 11.5px; }
+  .back-pile, .card-pile { width: 48px; height: 68px; }
+  .pip { width: 18px; height: 18px; }
+  .btn-end { padding: 16px 24px; }
+
+  /* v3 fit pass 3 */
+  .card-enemy { height: 84px; }
+  .enemy-hand { min-height: 84px; }
+  .figure-svg { height: 182px; }
+  .arena-mid .played-row { min-height: 82px; }
+  .arena-mid .card-played { width: 62px; height: 82px; }
+  .arena-mid .card-played .card-name { font-size: 8px; padding: 0 5px 1px 12px; min-height: 15px; }
+  .hand { min-height: 172px; }
+  .card-hand { width: 122px; height: 170px; }
+  .back-pile, .card-pile { width: 44px; height: 62px; }
+  .battle-bottom { padding-top: 0; }
+  .arena-mid .card-played .card-name, .arena-mid .card-played .card-el { display: none; }
+  .arena-mid .card-played .card-art { margin-top: 14px; }
 </style>
 </head>
 <body>

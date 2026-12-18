@@ -3,7 +3,7 @@
 // combo.js and ai.js; this file only orchestrates them.
 import { buildDeck, seededRng, cardById, CARDS } from './cards.js';
 import { detectCombo } from './combo.js';
-import { makeDuelist, playCardFromHand, applyEffects, startTurn, drawCards, isDefeated } from './combat.js';
+import { makeDuelist, playCardFromHand, applyEffects, startTurn, drawCards, isDefeated, dealDamage, healDuelist, BEACON_MAX, BEACON_DAMAGE, WEATHER_PHASES, weatherForTurn } from './combat.js';
 import { DIFFICULTIES, CAMPAIGN, planEnemyTurn, computeIntent } from './ai.js';
 import { sfx, setMuted } from './audio.js';
 import { spawnPopup, comboBurst, shakeElement, flashElement, startParticles } from './effects.js';
@@ -36,12 +36,12 @@ const state = {
   campaignIndex: Math.min(2, save.campaignWins || 0),
   enemyKind: 'herald',
   player: null, enemy: null, intent: null,
-  log: [], turn: 1, phase: 'player',
+  log: [], turn: 1, phase: 'player', charge: 0, weather: 0,
   selectedIndex: -1, lastPlayed: [],
   comboBanner: null, shotPopup: null,
   fast: false,
   stats: {
-    combos: 0, chain: 0, bestChain: save.bestChain || 0,
+    combos: 0, chain: 0, blasts: 0, bestChain: save.bestChain || 0,
     damageDealt: 0, cardsPlayed: 0, highestHit: 0,
     wins: save.wins || 0, losses: save.losses || 0,
     highestDamage: save.highestDamage || 0,
@@ -78,13 +78,15 @@ export function newGame(campaignIndex = state.campaignIndex, seed = (Math.random
   drawCards(state.player, 5);
   drawCards(state.enemy, 5);
   state.turn = 1;
+  state.charge = 0;
+  state.weather = weatherForTurn(1);
   state.phase = 'player';
   state.selectedIndex = -1;
   state.lastPlayed = [];
   state.comboBanner = null;
   state.shotPopup = null;
   state.log = [`${foe.name} rises from the deep. Keep the light burning, Keeper!`];
-  Object.assign(state.stats, { combos: 0, chain: 0, damageDealt: 0, cardsPlayed: 0, highestHit: 0 });
+  Object.assign(state.stats, { combos: 0, chain: 0, blasts: 0, damageDealt: 0, cardsPlayed: 0, highestHit: 0 });
   refreshIntent();
   state.screen = 'battle';
   render();
@@ -141,6 +143,7 @@ function resolvePlay(actor, foe, handIndex, actorIsPlayer) {
   if (actorIsPlayer) {
     state.stats.cardsPlayed++;
     state.lastPlayed = [...state.lastPlayed, card.id].slice(-3);
+    gainCharge(1);
   }
   showEvents(events, actorIsPlayer);
   if (card.fx.dmg) sfx.attack(); else if (card.fx.shield) sfx.defense();
@@ -153,6 +156,7 @@ function resolvePlay(actor, foe, handIndex, actorIsPlayer) {
     logLine(`COMBO ${hit.combo.name}! ${hit.combo.bonus}.`);
     if (actorIsPlayer) {
       state.stats.combos++;
+      gainCharge(2);
       state.stats.chain++;
       state.stats.bestChain = Math.max(state.stats.bestChain, state.stats.chain);
     }
@@ -161,6 +165,40 @@ function resolvePlay(actor, foe, handIndex, actorIsPlayer) {
     sfx.combo();
   }
   return result;
+}
+
+function gainCharge(n) {
+  const before = state.charge;
+  state.charge = Math.min(BEACON_MAX, state.charge + n);
+  if (before < BEACON_MAX && state.charge >= BEACON_MAX) {
+    logLine(`BEACON CHARGE FULL ${BEACON_MAX}/${BEACON_MAX} — BEACON BLAST ready (${BEACON_DAMAGE} piercing damage)!`);
+  }
+}
+
+// Fire the charged beacon: BEACON_DAMAGE piercing damage, meter empties.
+// Only on the Keeper's turn with a full meter; returns false otherwise.
+export function beaconBlast() {
+  if (state.screen !== 'battle' || state.phase !== 'player' || state.charge < BEACON_MAX) return false;
+  state.charge = 0;
+  state.stats.blasts++;
+  const events = [];
+  dealDamage(state.enemy, BEACON_DAMAGE, events, { pierce: true });
+  logLine(`BEACON BLAST! The lighthouse beam deals ${BEACON_DAMAGE} piercing damage to ${state.enemy.name}.`);
+  showEvents(events, true);
+  sfx.combo();
+  if (!checkBattleEnd()) { refreshIntent(); render(); }
+  return true;
+}
+
+// Entering a new weather phase applies its effect once (see combat.js).
+function applyWeatherPhase() {
+  const w = WEATHER_PHASES[state.weather];
+  const events = [];
+  if (state.weather === 0) healDuelist(state.player, 2, events);
+  else if (state.weather === 1) state.enemy.weaken += 2;
+  else { dealDamage(state.player, 2, events, { pierce: true }); dealDamage(state.enemy, 2, events, { pierce: true }); }
+  logLine(`WEATHER: ${w.name} — ${w.effect}.`);
+  showEvents(events, true);
 }
 
 function checkBattleEnd() {
@@ -237,12 +275,16 @@ export async function endTurn() {
   if (checkBattleEnd()) return true;
 
   state.turn++;
+  const newWeather = weatherForTurn(state.turn);
+  const weatherChanged = newWeather !== state.weather;
+  state.weather = newWeather;
   state.stats.chain = 0;
   state.lastPlayed = [];
   const playerUpkeep = [];
   startTurn(state.player, playerUpkeep);
   showEvents(playerUpkeep, true);
   if (checkBattleEnd()) return true;
+  if (weatherChanged) { applyWeatherPhase(); if (checkBattleEnd()) return true; }
   state.phase = 'player';
   sfx.draw();
   logLine(`— Your turn ${state.turn}: Energy ${state.player.energy}/${state.player.maxEnergy} —`);
@@ -289,6 +331,7 @@ function handleAction(action, value) {
   else if (action === 'difficulty') { state.difficulty = value; render(); }
   else if (action === 'mute') { state.muted = !state.muted; setMuted(state.muted); persistSave(); render(); }
   else if (action === 'end-turn') endTurn();
+  else if (action === 'beacon-blast') beaconBlast();
   else if (action === 'quit') { state.screen = 'title'; render(); }
   else if (action === 'play-again') newGame(state.campaignIndex);
   else if (action === 'next-foe') newGame(state.campaignIndex + 1);
@@ -325,6 +368,7 @@ document.addEventListener('keydown', (event) => {
   if (state.screen !== 'battle' || state.phase !== 'player') return;
   if (event.key >= '1' && event.key <= '8') playCard(Number(event.key) - 1);
   else if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); endTurn(); }
+  else if (event.key === 'b' || event.key === 'B') beaconBlast();
   else if (event.key === 'Escape') { state.selectedIndex = -1; render(); }
 });
 
@@ -348,7 +392,7 @@ if (shot) {
 
 // Deterministic hooks for automated playtests (also handy in devtools).
 window.__brinebound = {
-  state, newGame, playCard, endTurn, render, cards: CARDS,
+  state, newGame, playCard, endTurn, beaconBlast, render, cards: CARDS,
   setScreen(screen) { state.screen = screen; render(); },
   setFast(value) { state.fast = !!value; },
 };

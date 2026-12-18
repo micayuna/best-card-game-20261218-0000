@@ -82,7 +82,7 @@ export function cardBackHtml(cls = '') {
 export function lighthouseSceneSvg() {
   return `<svg class="hero-scene" viewBox="0 0 640 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
-      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#04101f"/><stop offset=".55" stop-color="#0a2a4a"/><stop offset="1" stop-color="#0d3d5c"/></linearGradient>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#04101f"/><stop offset=".5" stop-color="#0b5a78"/><stop offset=".78" stop-color="#e8762c"/><stop offset="1" stop-color="#0d3d5c"/></linearGradient>
       <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffe98a" stop-opacity=".95"/><stop offset="1" stop-color="#ffe98a" stop-opacity="0"/></linearGradient>
       <radialGradient id="lamp" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6c9"/><stop offset=".4" stop-color="#ffd95c"/><stop offset="1" stop-color="#ffd95c" stop-opacity="0"/></radialGradient>
     </defs>
@@ -133,4 +133,175 @@ export function compassSvg(size = 300) {
     ${points}<circle cx="150" cy="150" r="24" fill="#0a2540" stroke="#f5c542" stroke-width="3"/>
     <text x="150" y="160" text-anchor="middle" font-size="24" font-weight="900" fill="#ffd95c">N</text>
   </svg>`;
+}
+
+// ---- v3: full battle arena scene -------------------------------------
+// The duel happens on a rocky islet before the Last Beacon: striped
+// lighthouse + twin amber beams centre-frame, storm clouds, rain whose
+// density follows the weather phase, layered foaming sea, distant ships,
+// glowing buoys and rocky islets. Drawn behind every HUD panel so the
+// centre of the battle screen is a scene, never empty blue.
+export function battleSceneSvg(weather = 1) {
+  const rainCount = [16, 58, 118][weather] ?? 58;
+  const rain = Array.from({ length: rainCount }, (_, i) => {
+    const x = (i * 137 + 41) % 1280, y = (i * 89 + 23) % 560;
+    const len = 16 + (i % 4) * 6;
+    return `<line x1="${x}" y1="${y}" x2="${x - 7}" y2="${y + len}" stroke="#aef4ff" stroke-width="2" opacity="${0.16 + (i % 3) * 0.1}" stroke-linecap="round"/>`;
+  }).join('');
+  const stars = Array.from({ length: 80 }, (_, i) =>
+    `<circle cx="${(i * 173 + 29) % 1280}" cy="${(i * 67 + 11) % 300}" r="${0.9 + (i % 3) * 0.7}" fill="#d9f4ff" opacity="${0.3 + (i % 5) * 0.13}"/>`).join('');
+  const foam = (y, amp, op) => `<path d="M-20 ${y} ${Array.from({ length: 13 }, (_, i) => `q50 ${i % 2 ? amp : -amp} 100 0`).join(' ')}" fill="none" stroke="#bdf1ff" stroke-width="4" stroke-linecap="round" opacity="${op}"/>`;
+  const waveH = [10, 16, 24][weather] ?? 16;
+  const bolt = weather === 2
+    ? `<path d="M238 92 L196 196 h34 L176 306 L292 168 h-40 L300 92Z" fill="#ffe98a" opacity=".9"/>
+       <path d="M1064 74 L1030 162 h28 L1016 252 L1112 140 h-34 L1128 74Z" fill="#ffe98a" opacity=".75"/>` : '';
+  return `<svg class="battle-bg" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="bsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#03101f"/><stop offset=".5" stop-color="#0a3050"/><stop offset="1" stop-color="#0d4a66"/></linearGradient>
+      <linearGradient id="bbeamL" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#ffe98a" stop-opacity=".85"/><stop offset="1" stop-color="#ffe98a" stop-opacity="0"/></linearGradient>
+      <linearGradient id="bbeamR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffe98a" stop-opacity=".85"/><stop offset="1" stop-color="#ffe98a" stop-opacity="0"/></linearGradient>
+      <radialGradient id="blamp" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6c9"/><stop offset=".38" stop-color="#ffd95c"/><stop offset="1" stop-color="#ffd95c" stop-opacity="0"/></radialGradient>
+      <linearGradient id="bsea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d5a7a"/><stop offset="1" stop-color="#04263e"/></linearGradient>
+    </defs>
+    <rect width="1280" height="720" fill="url(#bsky)"/>
+    ${stars}
+    <circle cx="486" cy="96" r="34" fill="#eaf7ff"/><circle cx="470" cy="84" r="30" fill="#0a3050" opacity=".5"/>
+    <g fill="#0d3d5c" opacity=".92">
+      <ellipse cx="150" cy="86" rx="190" ry="40"/><ellipse cx="330" cy="62" rx="150" ry="34"/>
+      <ellipse cx="1130" cy="80" rx="200" ry="42"/><ellipse cx="950" cy="56" rx="140" ry="32"/>
+      <ellipse cx="640" cy="40" rx="230" ry="36"/>
+    </g>
+    <g fill="#123a5c" opacity=".85">
+      <ellipse cx="210" cy="128" rx="150" ry="28"/><ellipse cx="1075" cy="126" rx="160" ry="30"/>
+      <ellipse cx="640" cy="84" rx="190" ry="26"/>
+    </g>
+    ${bolt}
+    <polygon points="640,196 30,292 150,452" fill="url(#bbeamL)" opacity=".5"/>
+    <polygon points="640,196 1250,292 1130,452" fill="url(#bbeamR)" opacity=".5"/>
+    <polygon points="640,196 190,330 280,440" fill="url(#bbeamL)" opacity=".4"/>
+    <polygon points="640,196 1090,330 1000,440" fill="url(#bbeamR)" opacity=".4"/>
+    <g>
+      <path d="M588 548 L606 252 h68 L692 548Z" fill="#e8f6ff"/>
+      <path d="M606 252 h68 l5 62 h-78Z" fill="#ff4d3d"/>
+      <path d="M601 314 h78 l5 66 h-88Z" fill="#e8f6ff"/>
+      <path d="M596 380 h88 l5 68 h-98Z" fill="#ff4d3d"/>
+      <path d="M591 448 h98 l4 58 h-106Z" fill="#e8f6ff"/>
+      <path d="M588 506 h104 l3 42 h-110Z" fill="#ff4d3d"/>
+      <path d="M640 252 L640 548" stroke="#0a2540" stroke-width="4" opacity=".35"/>
+      <rect x="596" y="232" width="88" height="20" rx="5" fill="#2b1c08" stroke="#f5c542" stroke-width="3"/>
+      <rect x="610" y="182" width="60" height="52" rx="7" fill="#2b1c08" stroke="#f5c542" stroke-width="4"/>
+      <circle cx="640" cy="208" r="66" fill="url(#blamp)"/>
+      <circle cx="640" cy="208" r="19" fill="#fff3b0" stroke="#ffb01f" stroke-width="4"/>
+      <path d="M604 182 L640 138 L676 182Z" fill="#8a2404" stroke="#f5c542" stroke-width="3"/>
+      <rect x="626" y="402" width="28" height="46" rx="13" fill="#ffd95c" stroke="#7a5510" stroke-width="3"/>
+      <rect x="629" y="482" width="23" height="36" rx="10" fill="#ffd95c" opacity=".92"/>
+    </g>
+    <g opacity=".95">
+      <path d="M96 452 l16-58 4 58Z M120 452 l34-44-2 44Z" fill="#dceeff"/>
+      <path d="M78 452 h96 l-16 22 H96Z" fill="#3a2410"/><rect x="112" y="382" width="5" height="72" fill="#2b1c08"/>
+      <circle cx="158" cy="442" r="6" fill="#ffb01f"/>
+      <path d="M1118 446 l-14-52-4 52Z M1096 446 l-32-40 2 40Z" fill="#dceeff"/>
+      <path d="M1046 446 h92 l-15 21 h-62Z" fill="#3a2410"/><rect x="1100" y="382" width="5" height="66" fill="#2b1c08"/>
+      <circle cx="1058" cy="436" r="6" fill="#2dff8f"/>
+    </g>
+    <rect x="0" y="472" width="1280" height="248" fill="url(#bsea)" opacity=".92"/>
+    ${foam(492, waveH, .75)}${foam(536, waveH + 4, .6)}${foam(592, waveH + 8, .5)}${foam(656, waveH + 10, .42)}
+    <path d="M0 700 q80-26 160 0 q80 26 160 0 q80-26 160 0 q80 26 160 0 q80-26 160 0 q80 26 160 0 q80-26 160 0 q80 26 160 0 V720 H0Z" fill="#03182b" opacity=".8"/>
+    <g>
+      <path d="M30 548 q60-64 150-52 l64 52Z" fill="#06182b"/><path d="M1040 548 q66-70 160-54 l70 54Z" fill="#06182b"/>
+      <path d="M86 520 l34-30 26 30Z M1112 516 l36-34 28 34Z" fill="#0d3050"/>
+    </g>
+    <ellipse cx="640" cy="528" rx="452" ry="46" fill="#071e33" opacity=".88"/>
+    <ellipse cx="640" cy="520" rx="452" ry="46" fill="none" stroke="#f5c542" stroke-width="3" opacity=".55"/>
+    <ellipse cx="640" cy="520" rx="392" ry="36" fill="none" stroke="#19e3ff" stroke-width="2" opacity=".4"/>
+    <g>
+      <path d="M408 512 l14-30 14 30Z" fill="#ff6a1f"/><circle cx="422" cy="472" r="9" fill="#ffb01f"/><circle cx="422" cy="472" r="20" fill="url(#blamp)" opacity=".8"/>
+      <path d="M842 512 l14-30 14 30Z" fill="#047a3d"/><circle cx="856" cy="472" r="9" fill="#2dff8f"/><circle cx="856" cy="472" r="20" fill="url(#blamp)" opacity=".65"/>
+    </g>
+    ${rain}
+  </svg>`;
+}
+
+// ---- v3: large arena figures -----------------------------------------
+// Full-body duelists facing each other across the islet, each foe with
+// its own silhouette. viewBox 220x280; rendered ~200px tall in battle.
+export function figureSvg(kind) {
+  const keeper = `
+    <ellipse cx="104" cy="264" rx="72" ry="13" fill="#000" opacity=".45"/>
+    <path d="M104 26 q54 10 58 74 l14 148 q-72 22-144 0 l14-148 q4-64 58-74Z" fill="#144a75"/>
+    <path d="M104 26 q54 10 58 74 l14 148 q-36 11-72 11Z" fill="#0d3d5c"/>
+    <path d="M46 248 q58 20 116 0" fill="none" stroke="#f5c542" stroke-width="6"/>
+    <path d="M70 120 q-8 70 4 124 M138 120 q8 70-4 124" fill="none" stroke="#19e3ff" stroke-width="4" opacity=".65"/>
+    <path d="M104 34 q40 8 40 50 q0 40-40 46 q-40-6-40-46 q0-42 40-50Z" fill="#f2c894"/>
+    <path d="M62 82 q42-46 84 0 l-8-42 q-34-18-68 0Z" fill="#0a2f4d"/>
+    <path d="M62 82 q42-30 84 0" fill="none" stroke="#f5c542" stroke-width="5"/>
+    <circle cx="92" cy="88" r="5" fill="#12212e"/><circle cx="120" cy="88" r="5" fill="#12212e"/>
+    <path d="M84 76 q8-5 16 0 M112 76 q8-5 16 0" stroke="#5a3a1a" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M76 112 q28 22 56 0 q-4 36-28 42 q-24-6-28-42Z" fill="#e8e2d4"/>
+    <path d="M92 118 q12 8 24 0" stroke="#8a6a42" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M66 146 q38 18 76 0 l6 20 q-44 20-88 0Z" fill="#ff6a1f"/>
+    <rect x="70" y="190" width="68" height="16" rx="6" fill="#3a2410"/>
+    <rect x="96" y="189" width="18" height="18" rx="4" fill="#ffd95c" stroke="#7a5510" stroke-width="3"/>
+    <path d="M52 150 q-30 26-24 66 l20 6 q2-38 20-56Z" fill="#0d3d5c"/>
+    <circle cx="36" cy="222" r="11" fill="#f2c894"/>
+    <path d="M150 148 q34-16 44-52 l16 8 q-12 46-48 64Z" fill="#144a75"/>
+    <circle cx="202" cy="100" r="11" fill="#f2c894"/>
+    <path d="M196 252 L206 62" stroke="#6e4d12" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="208" cy="52" r="34" fill="#ffd95c" opacity=".28"/>
+    <rect x="192" y="34" width="32" height="42" rx="7" fill="#2b1c08" stroke="#f5c542" stroke-width="4"/>
+    <circle cx="208" cy="55" r="11" fill="#fff3b0"/>
+    <path d="M192 34 q16-16 32 0" fill="none" stroke="#f5c542" stroke-width="4"/>
+    <rect x="44" y="204" width="30" height="36" rx="7" fill="#8a5a1e" stroke="#f5c542" stroke-width="3"/>
+    <circle cx="59" cy="222" r="6" fill="#ffd95c"/>
+    <path d="M78 252 h30 l4 14 H74Z M116 252 h30 l4 14 h-38Z" fill="#2b1c08"/>`;
+  const herald = `
+    <ellipse cx="110" cy="264" rx="74" ry="13" fill="#000" opacity=".45"/>
+    <path d="M110 96 q52 8 56 72 l10 80 q-66 20-132 0 l10-80 q4-64 56-72Z" fill="#0a3d5c"/>
+    <path d="M110 96 q52 8 56 72 l10 80 q-33 10-66 10Z" fill="#06283d"/>
+    <path d="M56 112 q-34 10-42 44 l18 8 q8-26 34-36Z M164 112 q30 14 34 48 l-20 6 q-4-28-26-40Z" fill="#0f6a8a"/>
+    <path d="M18 158 l-10 22 M30 164 l-4 24 M196 162 l12 20 M184 168 l6 22" stroke="#19e3ff" stroke-width="6" stroke-linecap="round"/>
+    <ellipse cx="110" cy="66" rx="52" ry="56" fill="#0f6a8a"/>
+    <ellipse cx="110" cy="66" rx="52" ry="56" fill="none" stroke="#19e3ff" stroke-width="4" opacity=".7"/>
+    <circle cx="88" cy="62" r="11" fill="#aef4ff"/><circle cx="132" cy="62" r="11" fill="#aef4ff"/>
+    <circle cx="88" cy="62" r="5" fill="#04121f"/><circle cx="132" cy="62" r="5" fill="#04121f"/>
+    <path d="M88 96 q22 14 44 0" stroke="#aef4ff" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M110 4 l14 26 h-28Z" fill="#f5c542"/><circle cx="110" cy="38" r="9" fill="#ffd95c" stroke="#7a5510" stroke-width="3"/>
+    <path d="M66 34 q-16-14-30-8 q8 16 24 20 M154 34 q16-14 30-8 q-8 16-24 20" fill="#19e3ff" opacity=".8"/>
+    <circle cx="110" cy="150" r="17" fill="#0a2540" stroke="#f5c542" stroke-width="4"/>
+    <path d="M110 138 v24 M98 150 h24" stroke="#ffd95c" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 238 q-22 18-8 30 q16 8 26-10 M92 246 q-8 20 8 26 q16-4 12-26 M128 246 q-4 22 12 26 q16-6 8-28 M156 238 q20 16 8 30 q-16 8-26-12" fill="none" stroke="#0f6a8a" stroke-width="13" stroke-linecap="round"/>
+    <circle cx="70" cy="258" r="4" fill="#aef4ff"/><circle cx="104" cy="264" r="4" fill="#aef4ff"/><circle cx="140" cy="264" r="4" fill="#aef4ff"/>`;
+  const revenant = `
+    <ellipse cx="110" cy="264" rx="72" ry="13" fill="#000" opacity=".45"/>
+    <path d="M110 22 q56 18 52 92 q-2 60 18 96 l-30-14-12 34-16-30-14 34-14-32-18 28-8-38-28 12 q20-42 18-96 q-4-68 52-86Z" fill="#0a7a4d"/>
+    <path d="M110 22 q56 18 52 92 q-2 60 18 96 l-30-14-12 34-16-30 q-12-90-12-178Z" fill="#06382a" opacity=".75"/>
+    <path d="M110 34 q38 12 36 56 q-2 38-36 48 q-34-10-36-48 q-2-44 36-56Z" fill="#04241a"/>
+    <circle cx="92" cy="86" r="9" fill="#c9ffe2"/><circle cx="128" cy="86" r="9" fill="#c9ffe2"/><circle cx="92" cy="86" r="4" fill="#04241a"/><circle cx="128" cy="86" r="4" fill="#04241a"/>
+    <path d="M88 116 q22-12 44 0" stroke="#2dff8f" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M66 56 q-28-18-48-4 q20 22 44 22 M154 56 q28-18 48-4 q-20 22-44 22" fill="#2dff8f"/>
+    <path d="M62 140 q-40 4-58 36 l16 12 q16-24 46-30Z" fill="#0a7a4d"/>
+    <path d="M8 178 l-6 26 M24 188 l2 26 M42 192 l10 22" stroke="#c9ffe2" stroke-width="6" stroke-linecap="round"/>
+    <path d="M158 140 q36 10 46 44 l-18 10 q-10-28-38-38Z" fill="#0a7a4d"/>
+    <circle cx="110" cy="168" r="19" fill="#04241a" stroke="#2dff8f" stroke-width="4"/>
+    <path d="M96 168 q14-12 28 0 q-14 12-28 0Z" fill="none" stroke="#c9ffe2" stroke-width="4"/>
+    <path d="M34 224 q40-18 76-4 M120 238 q44 8 74-16 M26 120 q34-20 66-12" fill="none" stroke="#2dff8f" stroke-width="5" stroke-linecap="round" opacity=".75"/>
+    <path d="M76 206 q34 14 68 0" fill="none" stroke="#ffd95c" stroke-width="5"/><path d="M84 150 q-6 44 4 84 M136 150 q6 44-4 84" fill="none" stroke="#2dff8f" stroke-width="4" opacity=".7"/>`;
+  const warden = `
+    <ellipse cx="110" cy="264" rx="76" ry="13" fill="#000" opacity=".5"/>
+    <path d="M110 92 q58 6 64 76 l12 82 q-76 20-152 0 l12-82 q6-70 64-76Z" fill="#3a1250"/>
+    <path d="M110 92 q58 6 64 76 l12 82 q-38 10-76 10Z" fill="#24082e"/>
+    <ellipse cx="52" cy="122" rx="30" ry="24" fill="#5c1a6e" stroke="#f5c542" stroke-width="4"/>
+    <ellipse cx="168" cy="122" rx="30" ry="24" fill="#5c1a6e" stroke="#f5c542" stroke-width="4"/>
+    <path d="M38 140 q-30 22-28 62 l22 6 q2-38 24-54Z M182 140 q30 22 28 62 l-22 6 q-2-38-24-54Z" fill="#5c1a6e"/>
+    <path d="M12 204 l-8 26 M28 210 l0 26 M208 204 l8 26 M192 210 l0 26" stroke="#ffe9f2" stroke-width="7" stroke-linecap="round"/>
+    <path d="M58 44 q52-34 104 0 l8 62 q-60 30-120 0Z" fill="#5c1a6e"/>
+    <circle cx="86" cy="72" r="10" fill="#ff5c8a"/><circle cx="134" cy="72" r="10" fill="#ff5c8a"/>
+    <circle cx="86" cy="72" r="4.5" fill="#1a051f"/><circle cx="134" cy="72" r="4.5" fill="#1a051f"/>
+    <path d="M68 104 l12 16 11-14 11 16 11-16 11 14 12-16" fill="none" stroke="#ffe9f2" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M110 2 l16 34 h-32Z M52 16 l24 22-30 6Z M168 16 L144 38 l30 6Z" fill="#f5c542"/>
+    <path d="M76 150 h68 l8 52 q-42 18-84 0Z" fill="#2a0d2e" stroke="#ff5c8a" stroke-width="4"/>
+    <circle cx="110" cy="176" r="15" fill="#ff5c8a"/><circle cx="110" cy="176" r="7" fill="#ffe9f2"/>
+    <path d="M60 240 q-20 18-6 30 q16 8 26-12 M160 240 q20 18 6 30 q-16 8-26-12 M96 250 q-6 18 10 24 q16-4 12-24" fill="none" stroke="#5c1a6e" stroke-width="13" stroke-linecap="round"/>`;
+  const art = { keeper, herald, revenant, warden };
+  return `<svg class="figure-svg" viewBox="0 0 220 280" aria-hidden="true">${art[kind] || keeper}</svg>`;
 }

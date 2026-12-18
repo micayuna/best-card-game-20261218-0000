@@ -121,3 +121,22 @@ export function startTurn(duelist, events) {
 }
 
 export function isDefeated(duelist) { return duelist.hp <= 0; }
+
+// ---- v3: Beacon Charge + weather phases (pure rules, no DOM) ----
+// Beacon Charge: +1 per card the Keeper plays, +2 per Keeper combo.
+// At BEACON_MAX the Keeper may fire BEACON BLAST for BEACON_DAMAGE
+// piercing damage (ignores Shield); firing empties the meter.
+export const BEACON_MAX = 6;
+export const BEACON_DAMAGE = 7;
+
+// Weather cycles every 3 turns: Calm (1-3) -> Rising Storm (4-6) ->
+// Tempest (7-9) -> Calm... Entering a phase applies its effect once,
+// announced in the battle log; rain/waves on screen follow the phase.
+export const WEATHER_PHASES = [
+  { name: 'CALM SEAS', icon: '☀', color: '#19e3ff', effect: 'Keeper heals 2 HP' },
+  { name: 'RISING STORM', icon: '🌧', color: '#2dff8f', effect: 'Enemy next attack −2' },
+  { name: 'TEMPEST', icon: '⛈', color: '#ffb01f', effect: 'Lightning: both take 2' },
+];
+export function weatherForTurn(turn) {
+  return Math.floor(Math.max(0, turn - 1) / 3) % WEATHER_PHASES.length;
+}

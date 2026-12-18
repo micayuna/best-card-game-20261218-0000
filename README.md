@@ -1,4 +1,4 @@
-# BRINEBOUND — The Last Beacon · 24-Card Tactical Battle, 6 Element Combos, 3 Campaign Foes, Readable Enemy Intent
+# BRINEBOUND — The Last Beacon · 24 Cards, 6 Combos, Beacon Blast, 3 Weather Phases, Revealed Enemy Hand
 
 [![make.fun · best-card-game-20261218-0000](https://make.fun/badge/best-card-game-20261218-0000.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
 [![rank](https://make.fun/badge/best-card-game-20261218-0000/micayuna/best-card-game-20261218-0000/rank.svg)](https://make.fun/bounty/best-card-game-20261218-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
@@ -22,17 +22,24 @@ the enemy's telegraphed **intent** before its turn lands.
 - **Intent**: the enemy shows ATTACK ≈n / GUARD / CHARGE / RECOVER / COMBO plus its
   stance (defensive, aggressive, combo setup) during your turn — shield the heavy
   hit, weaken it, pierce the guard, or race the recovery.
-- **Campaign**: Drowned Herald → Storm Revenant → Abyssal Warden, with
+- **Beacon Blast**: Beacon Charge fills +1 per card played and +2 per combo;
+  at 6/6 fire the lighthouse beam for **7 piercing damage** (button or key **B**).
+- **Weather phases**: Calm Seas → Rising Storm → Tempest cycle every 3 turns
+  (heal 2 / enemy attack −2 / lightning 2 to both), with rain and waves to match.
+- **Campaign**: Drowned Herald → Storm Revenant → Abyssal Warden (ladder shown
+  in battle: beaten / current / locked), with
   **Easy / Normal / Hard** (enemy HP and line quality), a 24-card collection gallery,
   rules screen, battle statistics, win/loss record and procedural WebAudio sound
   with mute. Progress persists in `localStorage`; the game runs identically without it.
 
 ## Screens
 
-Title with the burning lighthouse and showcase cards → full battle table (both HP
-bars, shield, energy pips, intent banner, the enemy hand revealed face-up with
-readable names and costs beside your own hand, deck/discard piles, combo chain,
-battle log) → combo burst with linked cards and damage numbers → versus result
+Title with the burning lighthouse, feature strip and showcase cards → full
+battle arena on a storm islet before the lighthouse (large Keeper and foe
+figures, rain, waves, both HP bars, shield, energy pips, intent banner, the
+enemy hand revealed face-up with readable names and costs beside your own
+hand, campaign ladder, weather chip, Beacon Charge meter, deck/discard piles,
+combo chain, battle log with status chips) → combo burst with linked cards and damage numbers → versus result
 screen showing both outcomes at once (winner's VICTORY plate beside the loser's
 DEFEAT plate, either way round) with final HP, damage, cards, combos, chain,
 highest hit and turn count, plus Play Again / Try Again / Next Foe / Main Menu.
