@@ -30,10 +30,12 @@ the enemy's telegraphed **intent** before its turn lands.
 ## Screens
 
 Title with the burning lighthouse and showcase cards → full battle table (both HP
-bars, shield, energy pips, intent banner, enemy hand backs, deck/discard piles,
-combo chain, battle log) → combo burst with linked cards and damage numbers →
-victory/defeat result with final HP, damage, cards, combos, chain, highest hit and
-turn count, plus Play Again / Next Foe / Main Menu.
+bars, shield, energy pips, intent banner, the enemy hand revealed face-up with
+readable names and costs beside your own hand, deck/discard piles, combo chain,
+battle log) → combo burst with linked cards and damage numbers → versus result
+screen showing both outcomes at once (winner's VICTORY plate beside the loser's
+DEFEAT plate, either way round) with final HP, damage, cards, combos, chain,
+highest hit and turn count, plus Play Again / Try Again / Next Foe / Main Menu.
 
 ## Run it
 

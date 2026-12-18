@@ -9,7 +9,9 @@ function stageBattle(state, api) {
   const p = state.player, e = state.enemy;
   p.hp = 26; p.shield = 5; p.energy = 4; p.maxEnergy = 4;
   p.hand = ['flame-spear', 'deep-guard', 'windstep', 'skyhook', 'abyssal-mend'];
-  e.hp = 24; e.shield = 3; e.hand = e.hand.slice(0, 5);
+  e.hp = 24; e.shield = 3;
+  // Revealed enemy hand, face-up: three elements, costs 3/2/1/3/2 readable.
+  e.hand = ['burning-wake', 'tidal-lock', 'gust-blade', 'magma-tide', 'tempest-veil'];
   state.turn = 3;
   state.phase = 'player';
   state.selectedIndex = 0;
@@ -73,6 +75,17 @@ export function applyShotState(state, api, shot) {
     state.stats.combos = 4; state.stats.chain = 2; state.stats.bestChain = 2;
     state.stats.highestHit = 9; state.stats.wins = 4; state.stats.losses = 1;
     state.screen = 'victory';
+  } else if (shot === 'defeat') {
+    // QA state (not a dossier screenshot): the same versus result screen
+    // from the losing side — Keeper DEFEAT plate, foe VICTORY plate.
+    stageBattle(state, api);
+    state.player.hp = 0; state.player.shield = 0;
+    state.enemy.hp = 11;
+    state.turn = 8;
+    state.stats.damageDealt = 23; state.stats.cardsPlayed = 15;
+    state.stats.combos = 3; state.stats.chain = 1; state.stats.bestChain = 2;
+    state.stats.highestHit = 7; state.stats.wins = 4; state.stats.losses = 2;
+    state.screen = 'defeat';
   }
   return state;
 }

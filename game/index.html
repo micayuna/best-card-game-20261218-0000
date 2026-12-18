@@ -189,7 +189,13 @@
   .intent-main { font-size: 31px; font-weight: 900; line-height: 1.05; color: #fff; text-shadow: 0 3px 4px #000; }
   .intent-detail { font-size: 12px; font-weight: 700; color: #ffe9d6; }
   .enemy-side { margin-left: auto; text-align: center; }
-  .enemy-hand { display: flex; justify-content: center; min-height: 62px; }
+  .enemy-hand { display: flex; justify-content: center; gap: 7px; min-height: 104px; padding-top: 8px; }
+  .card-enemy { width: 76px; height: 108px; padding: 4px 5px; border-width: 2.5px; }
+  .card-enemy .card-name { font-size: 9px; min-height: 20px; padding-top: 2px; padding: 0 10px 2px 13px; }
+  .card-enemy .card-cost { width: 24px; height: 24px; font-size: 14px; left: -7px; top: -7px; }
+  .card-enemy .card-badge svg { width: 15px; height: 15px; }
+  .card-enemy .card-el { font-size: 8px; margin-top: 2px; }
+  .card-enemy .card-text { display: none; }
   .pile-label { font-size: 11px; font-weight: 900; letter-spacing: .08em; color: #9fd4ef; margin-top: 4px; }
   .battle-table { flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 20px; position: relative; }
   .table-compass { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
@@ -209,7 +215,7 @@
     border: 1.5px dashed #c9973f; border-radius: 20px; padding: 4px 16px; }
   .combo-stats { font-size: 13.5px; font-weight: 700; color: #d6efff; margin-top: 6px; text-shadow: 0 1px 3px #000; }
   .combo-stats b { color: #ffd95c; font-size: 15px; }
-  .played-row { display: flex; justify-content: center; gap: 14px; margin-top: 8px; min-height: 128px; }
+  .played-row { display: flex; justify-content: center; gap: 14px; margin-top: 6px; min-height: 112px; }
   .battle-log { flex: 0 0 308px; align-self: stretch; margin: 6px 0; border-radius: 12px;
     background: rgba(4,18,31,.78); border: 1.5px solid rgba(201,151,63,.75); padding: 9px 13px; overflow: hidden; }
   .log-title { font-size: 11px; font-weight: 900; letter-spacing: .2em; color: #ffd95c; margin-bottom: 5px; }
@@ -241,10 +247,10 @@
   .result-art { width: 470px; flex: 0 0 auto; position: relative; overflow: hidden; }
   .result-lose .result-art { filter: saturate(.35) brightness(.7); }
   .result-panel { flex: 1; display: flex; flex-direction: column; align-items: center;
-    justify-content: center; gap: 10px; padding: 24px 40px; text-align: center;
+    justify-content: center; gap: 7px; padding: 14px 36px; text-align: center;
     background: linear-gradient(180deg, rgba(7,30,51,.94), rgba(4,18,31,.98)); }
   .result-kicker { font-size: 13px; font-weight: 900; letter-spacing: .18em; color: #19e3ff; }
-  .result-title { font-size: 84px; font-weight: 900; letter-spacing: .04em; line-height: 1;
+  .result-title { font-size: 66px; font-weight: 900; letter-spacing: .04em; line-height: 1;
     background: linear-gradient(180deg, #fff6c9, #ffd95c 45%, #f06414);
     -webkit-background-clip: text; background-clip: text; color: transparent;
     filter: drop-shadow(0 4px 0 rgba(90,40,0,.85)) drop-shadow(0 0 30px rgba(255,176,31,.55)); }
@@ -258,6 +264,20 @@
   .result-row + .result-row { border-top: 1px solid rgba(201,151,63,.3); }
   .result-row span { color: #bfe6ff; font-weight: 700; }
   .result-row b { color: #ffd95c; font-size: 16.5px; }
+  .result-versus { display: flex; align-items: stretch; gap: 10px; width: 100%; max-width: 620px; }
+  .versus-plate { flex: 1; display: flex; align-items: center; gap: 10px; text-align: left;
+    border-radius: 14px; padding: 8px 14px; border: 2.5px solid; background: rgba(4,18,31,.85); }
+  .versus-plate .portrait, .versus-plate svg { border-radius: 50%; flex: 0 0 auto; }
+  .versus-plate div { display: flex; flex-direction: column; gap: 1px; }
+  .versus-plate b { font-size: 16px; color: #fff; }
+  .versus-plate span { font-size: 14.5px; font-weight: 900; letter-spacing: .03em; }
+  .versus-win { border-color: #ffb01f; box-shadow: 0 0 22px rgba(255,176,31,.55); }
+  .versus-win span { color: #ffd95c; }
+  .versus-lose { border-color: #5c86a8; filter: saturate(.55) brightness(.85); }
+  .versus-lose span { color: #9fd4ef; }
+  .versus-vs { align-self: center; font-size: 19px; font-weight: 900; color: #04121f;
+    background: linear-gradient(180deg, #ffe98a, #ffb01f); border: 2px solid #fff3b0;
+    border-radius: 50%; width: 42px; height: 42px; display: grid; place-items: center; flex: 0 0 auto; }
   .result-actions { display: flex; gap: 12px; align-items: center; margin-top: 4px; }
 
   /* ---------- effects ---------- */

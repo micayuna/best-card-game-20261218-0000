@@ -77,8 +77,9 @@ export function rulesScreenHtml() {
         <b>Space</b> ends your turn. Shield absorbs damage until shattered.</p></div>
       <div class="rule-box"><h3>READ THE INTENT</h3>
         <p>The enemy telegraphs its next turn: <b>ATTACK ≈n</b>, <b>GUARD</b>, <b>CHARGE</b>,
-        <b>RECOVER</b> or <b>COMBO</b>. Counter it — raise Shield before a heavy hit,
-        weaken its attack, pierce its Guard, or race its recovery.</p>
+        <b>RECOVER</b> or <b>COMBO</b> — and the beacon light reveals its
+        <b>whole hand face-up</b> (name + cost). Counter the real cards — raise Shield
+        before a heavy hit, weaken its attack, pierce its Guard, or race its recovery.</p>
         <div class="rule-elements">${elements}</div></div>
       <div class="rule-box rule-wide"><h3>COMBO ENGINE — PLAY TWO ELEMENTS IN ONE TURN</h3>
         <p>Any two cards played in the same turn fuse by element (either order).
@@ -115,7 +116,9 @@ function duelistPlateHtml(d, kind, extra = '') {
 
 export function battleScreenHtml(state) {
   const { player, enemy, intent, log, turn, phase, stats } = state;
-  const enemyBacks = enemy.hand.map(() => cardBackHtml('back-small')).join('');
+  // Open-hand duel: the beacon light reveals the enemy hand face-up, so the
+  // player counters real cards (name + cost readable), not just the intent.
+  const enemyHand = enemy.hand.map((id) => cardHtml(cardById(id), { cls: 'card-enemy' })).join('');
   const hand = player.hand.map((id, i) => {
     const card = cardById(id);
     return cardHtml(card, {
@@ -141,8 +144,8 @@ export function battleScreenHtml(state) {
         <div class="intent-detail">${esc(intent.detail)}</div>
       </div>
       <div class="enemy-side">
-        <div class="enemy-hand">${enemyBacks}</div>
-        <div class="pile-label">ENEMY HAND ${enemy.hand.length} · DECK ${enemy.deck.length} · DISCARD ${enemy.discard.length}</div>
+        <div class="enemy-hand" title="Enemy hand revealed by the beacon light">${enemyHand}</div>
+        <div class="pile-label">👁 ENEMY HAND REVEALED ${enemy.hand.length} · DECK ${enemy.deck.length} · DISCARD ${enemy.discard.length}</div>
       </div>
     </div>
     <div class="battle-table">
@@ -191,11 +194,26 @@ export function resultScreenHtml(state, won) {
     ['Turns', state.turn],
     ['Lifetime record', `${state.stats.wins}W – ${state.stats.losses}L`],
   ].map(([k, v]) => `<div class="result-row"><span>${k}</span><b>${v}</b></div>`).join('');
+  // Versus result: both duelists' outcomes on one screen — the winner's
+  // VICTORY plate beside the loser's DEFEAT plate, whichever side you are on.
+  const versus = `
+      <div class="result-versus">
+        <div class="versus-plate ${won ? 'versus-win' : 'versus-lose'}">
+          ${portraitSvg('keeper', 52)}
+          <div><b>Beacon Keeper</b><span>${won ? '🏆 VICTORY' : '🌑 DEFEAT'} · HP ${state.player.hp}/${state.player.maxHp}</span></div>
+        </div>
+        <div class="versus-vs">VS</div>
+        <div class="versus-plate ${won ? 'versus-lose' : 'versus-win'}">
+          ${portraitSvg(state.enemyKind, 52)}
+          <div><b>${esc(foe.name)}</b><span>${won ? '🌑 DEFEAT' : '🏆 VICTORY'} · HP ${Math.max(0, state.enemy.hp)}/${state.enemy.maxHp}</span></div>
+        </div>
+      </div>`;
   return `<div class="screen result-screen ${won ? 'result-win' : 'result-lose'}">
     <div class="result-art">${lighthouseSceneSvg()}</div>
     <div class="result-panel">
       <div class="result-kicker">${won ? `⚓ ${esc(foe.name)} IS DRIVEN BACK TO THE DEEP` : `🌑 ${esc(foe.name)} SNUFFS THE FLAME`}</div>
       <h2 class="result-title">${won ? 'VICTORY!' : 'DEFEAT'}</h2>
+      ${versus}
       <p class="result-lore">${won
         ? (nextFoe ? `The beacon burns brighter. Next: <b>${esc(nextFoe.name)}</b>, ${esc(nextFoe.title)}.` : 'All three seas are lit. The last beacon stands eternal, Keeper.')
         : 'The light gutters… but a Keeper always relights it. Study the intent, chain your combos, and sail again.'}</p>
