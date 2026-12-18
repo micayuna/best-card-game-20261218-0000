@@ -1,5 +1,14 @@
-// Combat resolution: pure state mutation, no DOM. Both duelists share the
-// same shape, so the player and the AI resolve through identical rules.
+// Combat resolution v4: pure state mutation, no DOM. Both duelists share
+// the same shape, so the player and the AI resolve through identical rules.
+//
+// Status effects (all readable as chips, all tick for real):
+//   BURN n      at the start of the victim's turn it takes n piercing
+//               damage, then Burn drops by 1 (Burn 3 ticks 3, 2, 1).
+//   SOAK n      every damaging hit against the victim deals +1 (shield can
+//               still block it); Soak drops by 1 at victim turn start.
+//   GUST-LOCK n at the start of the victim's turn its energy refill is
+//               reduced by 1 and one stack is consumed (n = locked turns).
+//   WEAKEN n    victim's next attack deals n less. EMPOWER n: +n instead.
 import { cardById } from './cards.js';
 
 export function makeDuelist(name, title, hp) {
@@ -7,10 +16,10 @@ export function makeDuelist(name, title, hp) {
     name, title, hp, maxHp: hp, shield: 0,
     energy: 3, maxEnergy: 3,
     deck: [], hand: [], discard: [],
-    weaken: 0,      // next attack damage reduced by this much
-    burn: 0,        // damage taken at the start of own turn
-    empower: 0,     // next attack damage increased by this much
-    turnPlays: [],  // [{cardId, el, comboUsed}] this turn, for combos
+    weaken: 0, burn: 0, soak: 0, gustlock: 0, empower: 0,
+    turnPlays: [], comboFlags: {},
+    // Relic/trait modifiers (player relics, foe traits) — all optional.
+    mods: { burnPlus: 0, soakPlus: 0, gustPlus: 0, shieldPlus: 0, healPlus: 0, dmgPlus: 0, shieldCap: 24 },
   };
 }
 
@@ -29,9 +38,14 @@ export function drawCards(duelist, count, events) {
   return drawn;
 }
 
-// Damage goes through shield first unless pierce. Returns HP damage dealt.
+// Damage goes through shield first unless pierce. Soak adds +1 to every
+// damaging hit (before shield). Returns HP damage dealt.
 export function dealDamage(target, amount, events, opts = {}) {
   let dmg = Math.max(0, Math.round(amount));
+  if (dmg > 0 && target.soak > 0 && !opts.noSoak) {
+    dmg += 1;
+    events?.push({ type: 'soakHit', who: target.name, amount: 1 });
+  }
   let blocked = 0;
   if (!opts.pierce && target.shield > 0 && dmg > 0) {
     blocked = Math.min(target.shield, dmg);
@@ -51,14 +65,17 @@ export function healDuelist(duelist, amount, events) {
 }
 
 export function gainShield(duelist, amount, events) {
-  duelist.shield = Math.min(20, duelist.shield + Math.max(0, amount));
-  events?.push({ type: 'shield', who: duelist.name, amount });
+  const cap = duelist.mods?.shieldCap ?? 24;
+  const before = duelist.shield;
+  duelist.shield = Math.min(cap, duelist.shield + Math.max(0, amount));
+  events?.push({ type: 'shield', who: duelist.name, amount: duelist.shield - before });
 }
 
-// Apply one card's effect block. Attack modifiers (weaken/empower) are
-// consumed by the first damaging hit of the card, then cleared.
+// Apply one card/combo/relic effect block. Attack modifiers (weaken /
+// empower) are consumed by the first damaging hit, then cleared.
 export function applyEffects(actor, foe, fx, events) {
-  const out = { damageDealt: 0 };
+  const out = { damageDealt: 0, charge: 0 };
+  const mods = actor.mods || {};
   if (fx.breakShield && foe.shield > 0) {
     events?.push({ type: 'breakShield', who: foe.name, amount: foe.shield });
     foe.shield = 0;
@@ -66,7 +83,7 @@ export function applyEffects(actor, foe, fx, events) {
   if (fx.dmg) {
     const hits = fx.hits || 1;
     for (let h = 0; h < hits; h++) {
-      let amount = fx.dmg;
+      let amount = fx.dmg + (mods.dmgPlus || 0);
       if (h === 0) {
         amount += actor.empower - actor.weaken;
         if (actor.empower) events?.push({ type: 'empowerUsed', who: actor.name, amount: actor.empower });
@@ -79,12 +96,20 @@ export function applyEffects(actor, foe, fx, events) {
     }
     if (fx.drain && out.damageDealt > 0) healDuelist(actor, out.damageDealt, events);
   }
-  if (fx.shield) gainShield(actor, fx.shield, events);
-  if (fx.heal) healDuelist(actor, fx.heal, events);
+  if (fx.shield) gainShield(actor, fx.shield + (mods.shieldPlus || 0), events);
+  if (fx.heal) healDuelist(actor, fx.heal + (mods.healPlus || 0), events);
   if (fx.weaken) { foe.weaken += fx.weaken; events?.push({ type: 'weaken', who: foe.name, amount: fx.weaken }); }
-  if (fx.burn) { foe.burn += fx.burn; events?.push({ type: 'burn', who: foe.name, amount: fx.burn }); }
+  if (fx.burn) { const n = fx.burn + (mods.burnPlus || 0); foe.burn += n; events?.push({ type: 'burn', who: foe.name, amount: n }); }
+  if (fx.soak) { const n = fx.soak + (mods.soakPlus || 0); foe.soak = Math.min(4, foe.soak + n); events?.push({ type: 'soak', who: foe.name, amount: n }); }
+  if (fx.gustlock) { const n = fx.gustlock + (mods.gustPlus || 0); foe.gustlock += n; events?.push({ type: 'gustlock', who: foe.name, amount: n }); }
   if (fx.empower) { actor.empower += fx.empower; events?.push({ type: 'empower', who: actor.name, amount: fx.empower }); }
   if (fx.energy) { actor.energy += fx.energy; events?.push({ type: 'energy', who: actor.name, amount: fx.energy }); }
+  if (fx.charge) { out.charge += fx.charge; events?.push({ type: 'charge', who: actor.name, amount: fx.charge }); }
+  if (fx.cleanse) {
+    const stripped = actor.burn + actor.soak + actor.gustlock + actor.weaken;
+    actor.burn = 0; actor.soak = 0; actor.gustlock = 0; actor.weaken = 0;
+    events?.push({ type: 'cleanse', who: actor.name, amount: stripped });
+  }
   if (fx.draw) { const n = drawCards(actor, fx.draw, events); events?.push({ type: 'draw', who: actor.name, amount: n }); }
   return out;
 }
@@ -105,27 +130,39 @@ export function playCardFromHand(actor, foe, index, events) {
   return { card, ...result };
 }
 
-// Start-of-turn upkeep: burn ticks, energy refills and grows (3 -> 6 cap),
-// one card drawn. Shield persists until broken (readable counterplay).
+// Start-of-turn upkeep: Burn ticks (piercing, then -1), Soak decays by 1,
+// Gust-Lock eats 1 energy, energy refills and grows (3 -> 6 cap), draw 1.
+// Shield persists until broken (readable counterplay).
 export function startTurn(duelist, events) {
   duelist.turnPlays = [];
+  duelist.comboFlags = {};
   if (duelist.burn > 0) {
     const tick = duelist.burn;
-    duelist.burn = 0;
+    duelist.burn = Math.max(0, duelist.burn - 1);
     events?.push({ type: 'burnTick', who: duelist.name, amount: tick });
-    dealDamage(duelist, tick, events, { pierce: true });
+    dealDamage(duelist, tick, events, { pierce: true, noSoak: true });
+    if (duelist.hp <= 0) return;
+  }
+  if (duelist.soak > 0) {
+    duelist.soak -= 1;
+    events?.push({ type: 'soakTick', who: duelist.name, amount: duelist.soak });
   }
   duelist.maxEnergy = Math.min(6, duelist.maxEnergy + 1);
   duelist.energy = duelist.maxEnergy;
+  if (duelist.gustlock > 0) {
+    duelist.gustlock -= 1;
+    duelist.energy = Math.max(0, duelist.energy - 1);
+    events?.push({ type: 'gustlockTick', who: duelist.name, amount: duelist.gustlock });
+  }
   drawCards(duelist, 1, events);
 }
 
 export function isDefeated(duelist) { return duelist.hp <= 0; }
 
-// ---- v3: Beacon Charge + weather phases (pure rules, no DOM) ----
-// Beacon Charge: +1 per card the Keeper plays, +2 per Keeper combo.
-// At BEACON_MAX the Keeper may fire BEACON BLAST for BEACON_DAMAGE
-// piercing damage (ignores Shield); firing empties the meter.
+// ---- Beacon Charge + weather phases (pure rules, no DOM) ----
+// Beacon Charge: +1 per card the Keeper plays, +2 per Keeper combo, plus
+// card/combo/relic charge effects. At BEACON_MAX fire BEACON BLAST for
+// BEACON_DAMAGE piercing damage; firing empties the meter.
 export const BEACON_MAX = 6;
 export const BEACON_DAMAGE = 7;
 

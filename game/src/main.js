@@ -1,16 +1,18 @@
-// BRINEBOUND controller: owns match state, turn flow, input (click,
+// BRINEBOUND controller v4: campaign flow (draft -> sea chart -> battle
+// -> relic draft -> next foe), match state, turn flow, input (click,
 // drag-and-drop, keyboard) and screen routing. Rules live in combat.js,
-// combo.js and ai.js; this file only orchestrates them.
-import { buildDeck, seededRng, cardById, CARDS } from './cards.js';
-import { detectCombo } from './combo.js';
-import { makeDuelist, playCardFromHand, applyEffects, startTurn, drawCards, isDefeated, dealDamage, healDuelist, BEACON_MAX, BEACON_DAMAGE, WEATHER_PHASES, weatherForTurn } from './combat.js';
+// combo.js, ai.js and relics.js; this file only orchestrates them.
+import { seededRng, cardById, CARDS, draftOffer, buildFoeDeck, buildQuickDeck, shuffle } from './cards.js';
+import { detectCombos } from './combo.js';
+import { makeDuelist, playCardFromHand, applyEffects, startTurn, drawCards, isDefeated, dealDamage, healDuelist, gainShield, BEACON_MAX, BEACON_DAMAGE, WEATHER_PHASES, weatherForTurn } from './combat.js';
 import { DIFFICULTIES, CAMPAIGN, planEnemyTurn, computeIntent } from './ai.js';
+import { RELICS, relicById, hasRelic, relicOffer, applyRelicMods, onRelicPick, battleStartRelics, blastDamage, restHealAmount, comboChargeBonus, comboHeal } from './relics.js';
 import { sfx, setMuted } from './audio.js';
 import { spawnPopup, comboBurst, shakeElement, flashElement, startParticles } from './effects.js';
-import { titleScreenHtml, rulesScreenHtml, galleryScreenHtml, battleScreenHtml, resultScreenHtml } from './ui.js';
+import { titleScreenHtml, draftScreenHtml, mapScreenHtml, rulesScreenHtml, galleryScreenHtml, battleScreenHtml, relicScreenHtml, resultScreenHtml } from './ui.js';
 import { applyShotState } from './shots.js';
 
-const SAVE_KEY = 'brinebound-save-v1';
+const SAVE_KEY = 'brinebound-save-v2';
 const stage = document.getElementById('stage');
 const app = document.getElementById('app');
 
@@ -22,7 +24,7 @@ function persistSave() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       wins: state.stats.wins, losses: state.stats.losses,
       bestChain: state.stats.bestChain, highestDamage: state.stats.highestDamage,
-      campaignWins: state.campaignWins, muted: state.muted,
+      bestCampaign: state.bestCampaign, muted: state.muted,
     }));
   } catch { /* game runs identically without save */ }
 }
@@ -32,8 +34,14 @@ const state = {
   screen: 'title',
   difficulty: 'normal',
   muted: !!save.muted,
-  campaignWins: Math.min(3, save.campaignWins || 0),
-  campaignIndex: Math.min(2, save.campaignWins || 0),
+  bestCampaign: save.bestCampaign || 0,
+  // campaign run
+  campaignIndex: 0, deck: [], relics: [],
+  campaignHp: 30, campaignMaxHp: 30, foeStartHp: 30,
+  draft: { offer: [], picks: [] },
+  relicOffer: [],
+  galleryFilter: 'all', galleryRarity: 'all',
+  // battle
   enemyKind: 'herald',
   player: null, enemy: null, intent: null,
   log: [], turn: 1, phase: 'player', charge: 0, weather: 0,
@@ -53,28 +61,67 @@ const delay = (ms) => new Promise((r) => setTimeout(r, state.fast ? 0 : ms));
 
 function logLine(text) {
   state.log.push(text);
-  if (state.log.length > 30) state.log.shift();
+  if (state.log.length > 40) state.log.shift();
 }
 
 function refreshIntent() {
-  // Stable preview: same enemy hand + turn => same telegraph.
   const previewRng = seededRng(1000 + state.turn * 17 + state.enemy.hand.length * 131 + state.enemy.hp);
   state.intent = computeIntent(state.enemy, state.player, state.difficulty, previewRng);
 }
 
-export function newGame(campaignIndex = state.campaignIndex, seed = (Math.random() * 1e9) | 0) {
-  state.campaignIndex = Math.max(0, Math.min(2, campaignIndex));
+// ---- campaign flow --------------------------------------------------------
+export function newCampaign(seed = (Math.random() * 1e9) | 0) {
+  rng = seededRng(seed);
+  state.campaignIndex = 0;
+  state.deck = [];
+  state.relics = [];
+  state.campaignHp = 30;
+  state.campaignMaxHp = 30;
+  state.draft = { offer: draftOffer(rng), picks: [] };
+  state.screen = 'draft';
+  render();
+  return state;
+}
+
+export function draftPick(index) {
+  if (state.screen !== 'draft' || state.draft.picks.length >= 12) return false;
+  const card = state.draft.offer[index];
+  if (!card) return false;
+  state.draft.picks.push(card.id);
+  sfx.play();
+  if (state.draft.picks.length >= 12) {
+    state.deck = [...state.draft.picks];
+    sfx.combo();
+  } else {
+    state.draft.offer = draftOffer(rng);
+  }
+  render();
+  return true;
+}
+
+export function draftQuick() {
+  state.draft.picks = buildQuickDeck(rng);
+  state.deck = [...state.draft.picks];
+  sfx.combo();
+  render();
+  return true;
+}
+
+export function startBattle(campaignIndex = state.campaignIndex, seed = (Math.random() * 1e9) | 0) {
+  state.campaignIndex = Math.max(0, Math.min(8, campaignIndex));
   const foe = CAMPAIGN[state.campaignIndex];
   const diff = DIFFICULTIES[state.difficulty];
   rng = seededRng(seed);
-  state.player = makeDuelist('Beacon Keeper', 'Keeper of the Last Light', 30);
+  if (state.deck.length < 12) state.deck = buildQuickDeck(rng);
+  state.foeStartHp = state.campaignHp;
+  state.player = makeDuelist('Beacon Keeper', 'Keeper of the Last Light', state.campaignMaxHp);
+  state.player.hp = Math.max(1, Math.min(state.campaignMaxHp, state.campaignHp));
+  applyRelicMods(state.player, state.relics);
   state.enemy = makeDuelist(foe.name, foe.title, diff.enemyHp + foe.hpBonus);
-  // Player moves first at 3 energy; enemy maxEnergy starts at 2 so its
-  // first upkeep grows to 3 — neither side is ever an energy ahead.
-  state.enemy.maxEnergy = 2;
+  state.enemy.maxEnergy = 2; // first upkeep grows to 3 — neither side ahead
   state.enemyKind = foe.kind;
-  state.player.deck = buildDeck(rng);
-  state.enemy.deck = buildDeck(rng);
+  state.player.deck = shuffle(state.deck, rng);
+  state.enemy.deck = buildFoeDeck(rng, foe.family);
   drawCards(state.player, 5);
   drawCards(state.enemy, 5);
   state.turn = 1;
@@ -85,7 +132,22 @@ export function newGame(campaignIndex = state.campaignIndex, seed = (Math.random
   state.lastPlayed = [];
   state.comboBanner = null;
   state.shotPopup = null;
-  state.log = [`${foe.name} rises from the deep. Keep the light burning, Keeper!`];
+  state.log = [`Foe ${state.campaignIndex + 1}/9: ${foe.name} rises. Keep the light burning, Keeper!`];
+  // Foe trait (real, announced).
+  if (foe.trait) {
+    const t = foe.trait.id;
+    if (t === 'guard') state.enemy.shield += 4;
+    else if (t === 'guard6' || t === 'warden') state.enemy.shield += 6;
+    else if (t === 'guard8') state.enemy.shield += 8;
+    else if (t === 'soak-aura') state.player.soak += 1;
+    else if (t === 'gust-aura') state.player.gustlock += 1;
+    else if (t === 'burn-aura') state.player.burn += 1;
+    logLine(`★ Trait — ${foe.trait.label}.`);
+  }
+  // Relic battle-start hook.
+  const start = battleStartRelics(state.relics, state.player, state.enemy, (d, n) => drawCards(d, n));
+  state.charge = Math.min(BEACON_MAX, start.charge);
+  for (const line of start.lines) logLine(`🏺 ${line}`);
   Object.assign(state.stats, { combos: 0, chain: 0, blasts: 0, damageDealt: 0, cardsPlayed: 0, highestHit: 0 });
   refreshIntent();
   state.screen = 'battle';
@@ -93,28 +155,61 @@ export function newGame(campaignIndex = state.campaignIndex, seed = (Math.random
   return state;
 }
 
+// After a win: rest, then relic draft (or campaign complete).
+export function claimRelicScreen() {
+  const heal = restHealAmount(state.relics);
+  state.campaignHp = Math.min(state.campaignMaxHp, state.campaignHp + heal);
+  state.relicOffer = relicOffer(rng, state.relics);
+  state.screen = 'relic';
+  render();
+  return state;
+}
+
+export function pickRelic(index) {
+  const relic = state.relicOffer[index];
+  if (!relic) return false;
+  state.relics.push(relic.id);
+  const campaign = { maxHp: state.campaignMaxHp, hp: state.campaignHp };
+  onRelicPick(relic.id, campaign);
+  state.campaignMaxHp = campaign.maxHp;
+  state.campaignHp = campaign.hp;
+  sfx.combo();
+  state.screen = 'map';
+  render();
+  return true;
+}
+
+export function skipRelic() {
+  state.campaignHp = Math.min(state.campaignMaxHp, state.campaignHp + 4);
+  sfx.heal();
+  state.screen = 'map';
+  render();
+  return true;
+}
+
+// ---- battle resolution ------------------------------------------------------
 function showEvents(events, actorIsPlayer) {
   for (const ev of events) {
     const onEnemy = ev.who === state.enemy.name;
+    const y = onEnemy ? 15 : 66;
     if (ev.type === 'damage' && ev.amount > 0) {
-      spawnPopup(stage, `-${ev.amount}`, 'damage', onEnemy ? 30 : 30, onEnemy ? 13 : 64);
-      flashElement(app.querySelector(onEnemy ? '.battle-top .portrait' : '.battle-bottom .portrait'));
+      spawnPopup(stage, `-${ev.amount}`, 'damage', onEnemy ? 72 : 28, y);
+      flashElement(app.querySelector(onEnemy ? '.figure-enemy' : '.figure-keeper'));
       if (actorIsPlayer) {
         state.stats.damageDealt += ev.amount;
         state.stats.highestHit = Math.max(state.stats.highestHit, ev.amount);
         state.stats.highestDamage = Math.max(state.stats.highestDamage, ev.amount);
       }
     } else if (ev.type === 'damage' && ev.blocked > 0) {
-      spawnPopup(stage, `🛡 BLOCKED ${ev.blocked}`, 'shield', 30, onEnemy ? 13 : 64);
-    } else if (ev.type === 'heal') {
-      spawnPopup(stage, `+${ev.amount} HP`, 'heal', 20, onEnemy ? 13 : 64);
-    } else if (ev.type === 'shield') {
-      spawnPopup(stage, `🛡 +${ev.amount}`, 'shield', 40, onEnemy ? 13 : 64);
-    } else if (ev.type === 'breakShield') {
-      spawnPopup(stage, '💥 SHIELD SHATTERED', 'damage', 30, onEnemy ? 13 : 64);
-    } else if (ev.type === 'burnTick') {
-      spawnPopup(stage, `🔥 BURN -${ev.amount}`, 'damage', 30, onEnemy ? 13 : 64);
-    }
+      spawnPopup(stage, `🛡 BLOCKED ${ev.blocked}`, 'shield', onEnemy ? 72 : 28, y);
+    } else if (ev.type === 'heal') spawnPopup(stage, `+${ev.amount} HP`, 'heal', onEnemy ? 66 : 22, y);
+    else if (ev.type === 'shield' && ev.amount > 0) spawnPopup(stage, `🛡 +${ev.amount}`, 'shield', onEnemy ? 78 : 34, y);
+    else if (ev.type === 'breakShield') spawnPopup(stage, '💥 SHIELD SHATTERED', 'damage', onEnemy ? 72 : 28, y);
+    else if (ev.type === 'burnTick') spawnPopup(stage, `🔥 BURN -${ev.amount}`, 'damage', onEnemy ? 72 : 28, y);
+    else if (ev.type === 'gustlockTick') spawnPopup(stage, '🌀 GUST-LOCK −1⚡', 'shield', onEnemy ? 72 : 28, y);
+    else if (ev.type === 'burn') spawnPopup(stage, `🔥 BURN ${ev.amount}`, 'damage', onEnemy ? 72 : 28, y);
+    else if (ev.type === 'soak') spawnPopup(stage, `💧 SOAK ${ev.amount}`, 'shield', onEnemy ? 72 : 28, y);
+    else if (ev.type === 'gustlock') spawnPopup(stage, `🌀 GUST-LOCK ${ev.amount}`, 'shield', onEnemy ? 72 : 28, y);
   }
 }
 
@@ -122,18 +217,29 @@ function describePlay(actorName, card, events) {
   const bits = [];
   for (const ev of events) {
     if (ev.type === 'damage' && ev.amount > 0) bits.push(`${ev.amount} damage`);
-    if (ev.type === 'shield') bits.push(`+${ev.amount} Shield`);
-    if (ev.type === 'heal') bits.push(`healed ${ev.amount}`);
-    if (ev.type === 'weaken') bits.push(`weakened −${ev.amount}`);
-    if (ev.type === 'burn') bits.push(`Burn ${ev.amount}`);
-    if (ev.type === 'draw' && ev.amount > 0) bits.push(`drew ${ev.amount}`);
-    if (ev.type === 'energy') bits.push(`+${ev.amount} Energy`);
-    if (ev.type === 'breakShield') bits.push('shattered Shield');
+    else if (ev.type === 'shield' && ev.amount > 0) bits.push(`+${ev.amount} Shield`);
+    else if (ev.type === 'heal') bits.push(`healed ${ev.amount}`);
+    else if (ev.type === 'weaken') bits.push(`weakened −${ev.amount}`);
+    else if (ev.type === 'burn') bits.push(`Burn ${ev.amount}`);
+    else if (ev.type === 'soak') bits.push(`Soak ${ev.amount}`);
+    else if (ev.type === 'gustlock') bits.push(`Gust-Lock ${ev.amount}`);
+    else if (ev.type === 'draw' && ev.amount > 0) bits.push(`drew ${ev.amount}`);
+    else if (ev.type === 'energy') bits.push(`+${ev.amount} Energy`);
+    else if (ev.type === 'breakShield') bits.push('shattered Shield');
+    else if (ev.type === 'cleanse' && ev.amount > 0) bits.push('cleansed statuses');
   }
   return `${actorName} played ${card.name}${bits.length ? ': ' + bits.join(', ') : ''}.`;
 }
 
-// Shared resolution for both duelists: card effect, then combo check.
+function gainCharge(n) {
+  const before = state.charge;
+  state.charge = Math.min(BEACON_MAX, state.charge + n);
+  if (before < BEACON_MAX && state.charge >= BEACON_MAX) {
+    logLine(`BEACON CHARGE FULL ${BEACON_MAX}/${BEACON_MAX} — BLAST ready (${blastDamage(state.relics, BEACON_DAMAGE)} pierce)!`);
+  }
+}
+
+// Shared resolution for both duelists: card effect, then combo checks.
 function resolvePlay(actor, foe, handIndex, actorIsPlayer) {
   const events = [];
   const result = playCardFromHand(actor, foe, handIndex, events);
@@ -143,22 +249,29 @@ function resolvePlay(actor, foe, handIndex, actorIsPlayer) {
   if (actorIsPlayer) {
     state.stats.cardsPlayed++;
     state.lastPlayed = [...state.lastPlayed, card.id].slice(-3);
-    gainCharge(1);
+    gainCharge(1 + (result.charge || 0));
+    // Spectrum Lens: first card of each family this turn +1 Charge.
+    if (hasRelic(state.relics, 'spectrum-lens')) {
+      const families = actor.turnPlays.filter((p) => p.el === card.el).length;
+      if (families === 1) { gainCharge(1); logLine('🌈 Spectrum Lens: +1 Charge.'); }
+    }
   }
   showEvents(events, actorIsPlayer);
   if (card.fx.dmg) sfx.attack(); else if (card.fx.shield) sfx.defense();
   else if (card.fx.heal) sfx.heal(); else sfx.play();
 
-  const hit = detectCombo(actor.turnPlays);
-  if (hit && !isDefeated(foe)) {
+  for (const hit of detectCombos(actor)) {
+    if (isDefeated(foe)) break;
     const comboEvents = [];
-    applyEffects(actor, foe, hit.combo.fx, comboEvents);
-    logLine(`COMBO ${hit.combo.name}! ${hit.combo.bonus}.`);
+    const out = applyEffects(actor, foe, hit.combo.fx, comboEvents);
+    logLine(`✦ COMBO ${hit.combo.name}! ${hit.combo.bonus}.`);
     if (actorIsPlayer) {
       state.stats.combos++;
-      gainCharge(2);
       state.stats.chain++;
       state.stats.bestChain = Math.max(state.stats.bestChain, state.stats.chain);
+      gainCharge(2 + comboChargeBonus(state.relics) + (out.charge || 0));
+      const heal = comboHeal(state.relics);
+      if (heal > 0) { healDuelist(actor, heal, comboEvents); logLine(`🐦 Phoenix Ash: healed ${heal}.`); }
     }
     showEvents(comboEvents, actorIsPlayer);
     comboBurst(stage, hit.combo, cardById(hit.partnerCardId).name, card.name);
@@ -167,36 +280,26 @@ function resolvePlay(actor, foe, handIndex, actorIsPlayer) {
   return result;
 }
 
-function gainCharge(n) {
-  const before = state.charge;
-  state.charge = Math.min(BEACON_MAX, state.charge + n);
-  if (before < BEACON_MAX && state.charge >= BEACON_MAX) {
-    logLine(`BEACON CHARGE FULL ${BEACON_MAX}/${BEACON_MAX} — BEACON BLAST ready (${BEACON_DAMAGE} piercing damage)!`);
-  }
-}
-
-// Fire the charged beacon: BEACON_DAMAGE piercing damage, meter empties.
-// Only on the Keeper's turn with a full meter; returns false otherwise.
 export function beaconBlast() {
   if (state.screen !== 'battle' || state.phase !== 'player' || state.charge < BEACON_MAX) return false;
   state.charge = 0;
   state.stats.blasts++;
+  const dmg = blastDamage(state.relics, BEACON_DAMAGE);
   const events = [];
-  dealDamage(state.enemy, BEACON_DAMAGE, events, { pierce: true });
-  logLine(`BEACON BLAST! The lighthouse beam deals ${BEACON_DAMAGE} piercing damage to ${state.enemy.name}.`);
+  dealDamage(state.enemy, dmg, events, { pierce: true });
+  logLine(`🔆 BEACON BLAST! The lighthouse beam deals ${dmg} piercing damage to ${state.enemy.name}.`);
   showEvents(events, true);
   sfx.combo();
   if (!checkBattleEnd()) { refreshIntent(); render(); }
   return true;
 }
 
-// Entering a new weather phase applies its effect once (see combat.js).
 function applyWeatherPhase() {
   const w = WEATHER_PHASES[state.weather];
   const events = [];
   if (state.weather === 0) healDuelist(state.player, 2, events);
   else if (state.weather === 1) state.enemy.weaken += 2;
-  else { dealDamage(state.player, 2, events, { pierce: true }); dealDamage(state.enemy, 2, events, { pierce: true }); }
+  else { dealDamage(state.player, 2, events, { pierce: true, noSoak: true }); dealDamage(state.enemy, 2, events, { pierce: true, noSoak: true }); }
   logLine(`WEATHER: ${w.name} — ${w.effect}.`);
   showEvents(events, true);
 }
@@ -205,7 +308,8 @@ function checkBattleEnd() {
   if (isDefeated(state.enemy)) {
     state.phase = 'over';
     state.stats.wins++;
-    state.campaignWins = Math.max(state.campaignWins, state.campaignIndex + 1);
+    state.campaignHp = Math.max(1, state.player.hp);
+    state.bestCampaign = Math.max(state.bestCampaign, state.campaignIndex + 1);
     persistSave();
     sfx.victory();
     state.screen = 'victory';
@@ -215,6 +319,7 @@ function checkBattleEnd() {
   if (isDefeated(state.player)) {
     state.phase = 'over';
     state.stats.losses++;
+    state.campaignHp = state.foeStartHp; // retry restores pre-foe HP
     persistSave();
     sfx.defeat();
     state.screen = 'defeat';
@@ -238,10 +343,7 @@ export function playCard(handIndex) {
   }
   state.selectedIndex = -1;
   resolvePlay(state.player, state.enemy, handIndex, true);
-  if (!checkBattleEnd()) {
-    refreshIntent();
-    render();
-  }
+  if (!checkBattleEnd()) { refreshIntent(); render(); }
   return true;
 }
 
@@ -257,6 +359,12 @@ export async function endTurn() {
   const upkeep = [];
   startTurn(state.enemy, upkeep);
   state.enemy.energy += DIFFICULTIES[state.difficulty].enemyEnergyBonus;
+  const foe = CAMPAIGN[state.campaignIndex];
+  if (foe.trait?.id === 'warden') state.enemy.energy += 1;
+  if (foe.trait?.id === 'regen' && state.enemy.hp > 0) {
+    healDuelist(state.enemy, 2, upkeep);
+    logLine('★ Rebirth: Worldfire Phoenix heals 2.');
+  }
   showEvents(upkeep, false);
   if (checkBattleEnd()) return true;
   render();
@@ -270,7 +378,7 @@ export async function endTurn() {
     if (state.enemy.energy < cardById(cardId).cost) continue;
     resolvePlay(state.enemy, state.player, idx, false);
     render();
-    await delay(700);
+    await delay(650);
   }
   if (checkBattleEnd()) return true;
 
@@ -293,12 +401,16 @@ export async function endTurn() {
   return true;
 }
 
+// ---- rendering + input ---------------------------------------------------------
 export function render() {
   const screens = {
     title: () => titleScreenHtml(state),
+    draft: () => draftScreenHtml(state),
+    map: () => mapScreenHtml(state),
     rules: () => rulesScreenHtml(),
-    gallery: () => galleryScreenHtml(),
+    gallery: () => galleryScreenHtml(state),
     battle: () => battleScreenHtml(state),
+    relic: () => relicScreenHtml(state),
     victory: () => resultScreenHtml(state, true),
     defeat: () => resultScreenHtml(state, false),
   };
@@ -308,7 +420,7 @@ export function render() {
     el.className = 'combo-burst combo-static';
     el.style.setProperty('--combo', state.comboBanner.combo.color);
     el.innerHTML = `<div class="combo-cards"><span>${state.comboBanner.partner}</span><b>+</b><span>${state.comboBanner.played}</span></div>
-      <div class="combo-name">${state.comboBanner.combo.name}!</div>
+      <div class="combo-name">✦ ${state.comboBanner.combo.name}!</div>
       <div class="combo-bonus">${state.comboBanner.combo.bonus}</div>`;
     stage.appendChild(el);
   }
@@ -316,35 +428,52 @@ export function render() {
     const el = document.createElement('div');
     el.className = 'popup popup-damage popup-static';
     el.textContent = state.shotPopup;
-    el.style.left = '30%';
-    el.style.top = '13%';
+    el.style.left = '67%';
+    el.style.top = '33%';
     stage.appendChild(el);
   }
 }
 
 function handleAction(action, value) {
   sfx.click();
-  if (action === 'start') newGame(Math.min(2, state.campaignWins));
+  if (action === 'start') {
+    if (state.deck.length >= 12 && state.campaignIndex < 9) { state.screen = 'map'; render(); }
+    else newCampaign();
+  } else if (action === 'new-campaign') newCampaign();
+  else if (action === 'draft-quick') draftQuick();
+  else if (action === 'draft-restart') newCampaign();
+  else if (action === 'draft-done') { state.screen = 'map'; render(); }
+  else if (action === 'map') { state.screen = 'map'; render(); }
+  else if (action === 'sail') startBattle(state.campaignIndex);
+  else if (action === 'claim-relic') {
+    state.campaignIndex = Math.min(8, state.campaignIndex + 1);
+    claimRelicScreen();
+  } else if (action === 'relic-skip') skipRelic();
+  else if (action === 'try-again') startBattle(state.campaignIndex);
   else if (action === 'rules') { state.screen = 'rules'; render(); }
   else if (action === 'gallery') { state.screen = 'gallery'; render(); }
+  else if (action === 'gallery-filter') { state.galleryFilter = value; render(); }
+  else if (action === 'gallery-rarity') { state.galleryRarity = value; render(); }
   else if (action === 'back') { state.screen = 'title'; render(); }
   else if (action === 'difficulty') { state.difficulty = value; render(); }
   else if (action === 'mute') { state.muted = !state.muted; setMuted(state.muted); persistSave(); render(); }
   else if (action === 'end-turn') endTurn();
   else if (action === 'beacon-blast') beaconBlast();
   else if (action === 'quit') { state.screen = 'title'; render(); }
-  else if (action === 'play-again') newGame(state.campaignIndex);
-  else if (action === 'next-foe') newGame(state.campaignIndex + 1);
 }
 
 app.addEventListener('click', (event) => {
+  const draftEl = event.target.closest('[data-draft-index]');
+  if (draftEl) { draftPick(Number(draftEl.dataset.draftIndex)); return; }
+  const relicEl = event.target.closest('[data-relic-index]');
+  if (relicEl) { pickRelic(Number(relicEl.dataset.relicIndex)); return; }
   const button = event.target.closest('[data-action]');
   if (button && !button.disabled) { handleAction(button.dataset.action, button.dataset.value); return; }
   const cardEl = event.target.closest('[data-hand-index]');
   if (cardEl) {
     const index = Number(cardEl.dataset.handIndex);
-    if (state.selectedIndex === index) playCard(index);       // click again = play
-    else { state.selectedIndex = index; sfx.draw(); render(); } // first click = select/enlarge
+    if (state.selectedIndex === index) playCard(index);
+    else { state.selectedIndex = index; sfx.draw(); render(); }
   }
 });
 
@@ -365,6 +494,8 @@ app.addEventListener('drop', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
+  if (state.screen === 'draft' && event.key >= '1' && event.key <= '3') { draftPick(Number(event.key) - 1); return; }
+  if (state.screen === 'relic' && event.key >= '1' && event.key <= '3') { pickRelic(Number(event.key) - 1); return; }
   if (state.screen !== 'battle' || state.phase !== 'player') return;
   if (event.key >= '1' && event.key <= '8') playCard(Number(event.key) - 1);
   else if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); endTurn(); }
@@ -372,7 +503,6 @@ document.addEventListener('keydown', (event) => {
   else if (event.key === 'Escape') { state.selectedIndex = -1; render(); }
 });
 
-// Scale the fixed 1280x720 stage to any window while keeping proportions.
 function fitStage() {
   const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
   stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
@@ -384,7 +514,7 @@ startParticles(document.getElementById('particles'));
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');
 if (shot) {
-  applyShotState(state, { newGame }, shot);
+  applyShotState(state, { startBattle, newCampaign }, shot);
   render();
 } else {
   render();
@@ -392,7 +522,10 @@ if (shot) {
 
 // Deterministic hooks for automated playtests (also handy in devtools).
 window.__brinebound = {
-  state, newGame, playCard, endTurn, beaconBlast, render, cards: CARDS,
+  state, newCampaign, draftPick, draftQuick, startBattle, playCard, endTurn,
+  beaconBlast, pickRelic, skipRelic, claimRelicScreen, render,
+  cards: CARDS, relics: RELICS, campaign: CAMPAIGN,
   setScreen(screen) { state.screen = screen; render(); },
   setFast(value) { state.fast = !!value; },
+  setDifficulty(value) { state.difficulty = value; },
 };
